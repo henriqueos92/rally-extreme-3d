@@ -1,0 +1,41 @@
+# Arquitetura e decisões
+
+```
+shared/   simulação usada nos dois lados: pista, veículo, corrida, IA, protocolo
+server/   Node + Colyseus: salas, validação, autoridade da corrida
+src/      cliente: core (laço, câmeras, entrada, replay), graphics, environments,
+          vehicles, gameplay (sessão local), multiplayer, audio, ui
+tests/    unit, multiplayer (servidor real), performance (carga)
+```
+
+## Decisões
+
+- **Uma simulação só.** `RaceSim` roda no servidor como autoridade e no navegador no modo sozinho. O que se testa em um vale para o outro.
+- **Passo fixo de 60 Hz** com interpolação entre passos na tela. Suspensão e pneu são modelo próprio por roda; o Rapier resolve as colisões.
+- **Pista por semente.** Cliente e servidor geram o mesmo terreno; nada de mapa trafega na rede. As alturas são quantizadas para evitar diferença entre máquinas.
+- **Servidor autoritativo.** O cliente envia só pedais e direção. O servidor consome no máximo uma entrada por tick, então acelerar o relógio não dá velocidade. Checkpoints só valem em ordem.
+- **Predição e reconciliação.** O próprio carro responde na hora; ao chegar o estado do servidor, as entradas pendentes são reaplicadas e o erro é diluído na imagem.
+- **Carros dos outros.** Longe, interpolação no passado. Perto (menos de 55 m), projeção para o presente, para o contato ser justo.
+- **Banda.** 28 bytes por carro. Carros a menos de 160 m vão em todo envio; os demais, um a cada quatro.
+- **WebSocket sobre TCP.** Escolhido pela compatibilidade. Custo: uma perda de pacote segura os seguintes por cerca de 200 ms.
+- **Recursos por código.** Modelos, texturas e sons são gerados na carga. Por isso não há etapa de compressão de texturas (KTX2/Basis): não há imagem para baixar.
+- **WebGL 2** em vez de WebGPU, pelo alcance em Chrome e Edge atuais.
+
+## Os 12 recursos visuais
+
+| Recurso | Onde | Alternativa leve |
+| --- | --- | --- |
+| Ruído procedural | terreno, neve, rochas, céu | menos níveis no perfil Baixo |
+| Normal mapping | neve, carroceria, pneus | mantido |
+| Rugosidade | todos os materiais | mantido |
+| Oclusão ambiente | pós-processamento | 8 amostras no Médio, desligada no Baixo |
+| Céu HDR | gerado por clima, usado como iluminação | mantido |
+| Sombras suaves | 2 cascatas | mapa e alcance menores |
+| Reflexo plano | só no lago, e só quando visível | desligado no Baixo |
+| Dispersão subsuperficial | aproximação na neve e no gelo | mantido |
+| Partículas | neve, torrões, gelo, poeira, fumaça, impacto | de 3600 para 500 |
+| Luz volumétrica | sol, neblina e faróis | desligada no Baixo |
+| Desfoque de movimento | por velocidade, ajustável | desligado no Baixo |
+| Correção de cor | por clima | mantido |
+
+O ajuste automático reduz primeiro a resolução e depois os efeitos, e devolve a qualidade devagar. Se os quadros ficam presos num valor regular, ele entende que é limite do monitor e não piora a imagem à toa.

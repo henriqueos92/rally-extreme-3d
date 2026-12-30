@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "include": ["src", "shared", "tests", "scripts", "server/src"], "compilerOptions": { "experimentalDecorators": true, "useDefineForClassFields": false } }

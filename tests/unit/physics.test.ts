@@ -1,0 +1,24 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createWorld } from '../../shared/race';
+import { ASPHALT, ICE, PACKED, SURFACES } from '../../shared/surfaces';
+import { Track } from '../../shared/track';
+import { TRACKS } from '../../shared/tracks';
+import { getVehicleSpec, neutralInput, STATE_FLOATS, Vehicle, VEHICLES, type CarInput } from '../../shared/vehicle';
+
+let track: Track; beforeAll(async () => { await RAPIER.init(); track = new Track(TRACKS[0]); });
+const setup = (id = 'uno-mille', slot = 1) => { const w = createWorld(RAPIER, track), v = new Vehicle(RAPIER, w, getVehicleSpec(id), track), g = track.gridSlot(slot); v.place(g.x, g.y + 0.05, g.z, g.yaw); w.step(); v.sync(); return { w, v, run(secs: number, i: Partial<CarInput>, each?: () => void) { for (let k = 0; k < secs * 60; k++) { v.step({ ...neutralInput(), ...i }); w.step(); v.sync(); each?.(); } } }; };
+const fwd = (v: Vehicle) => { const { x, y, z, w } = v.q; return (v.v.x * 2 * (x * z + y * w) + v.v.z * (1 - 2 * (x * x + y * y))); };
+
+describe('física do veículo', () => {
+  it('assenta na suspensão e fica parado, com as quatro rodas no chão', () => { const s = setup(); s.run(3, { brake: 0, handbrake: true }); expect(s.v.speed).toBeLessThan(0.15); expect(s.v.wheels.every((w) => w.grounded)).toBe(true); expect(s.v.upY()).toBeGreaterThan(0.98); expect(Math.abs(s.v.p.y - track.heightAt(s.v.p.x, s.v.p.z))).toBeLessThan(0.12); });
+  it.each(VEHICLES.map((v) => v.id))('%s acelera, troca de marcha e respeita o limite de giro', (id) => { const s = setup(id); let g = 1, r = 0; s.run(5, { throttle: 1 }, () => { g = Math.max(g, s.v.gear); r = Math.max(r, s.v.rpm); }); expect(fwd(s.v) * 3.6).toBeGreaterThan(45); expect(g).toBeGreaterThan(1); expect(r).toBeLessThan(s.v.spec.redline * 1.12); });
+  it('freia até parar e depois engata a ré', () => { const s = setup(); s.run(3, { throttle: 1 }); const v0 = s.v.speed; s.run(1, { brake: 1 }); expect(s.v.speed).toBeLessThan(v0 - 3); s.run(6, { brake: 1 }); expect(fwd(s.v)).toBeLessThan(-0.5); expect(s.v.gear).toBeLessThan(0); });
+  it('vira para o lado certo', () => { for (const d of [1, -1]) { const s = setup(); s.run(2.5, { throttle: 1 }); const f = () => Math.atan2(2 * (s.v.q.x * s.v.q.z + s.v.q.y * s.v.q.w), 1 - 2 * (s.v.q.x ** 2 + s.v.q.y ** 2)), a = f(); s.run(0.6, { throttle: 0.4, steer: d }); let t = f() - a; t = Math.atan2(Math.sin(t), Math.cos(t)); expect(Math.sign(t)).toBe(d); expect(Math.abs(t)).toBeGreaterThan(0.05); } });
+  it('transfere peso para a frente ao frear', () => { const s = setup(); s.run(3, { throttle: 1 }); s.run(0.4, {}); const c = () => (s.v.wheels[0].comp + s.v.wheels[1].comp) - (s.v.wheels[2].comp + s.v.wheels[3].comp); let a = 0, b = 0; s.run(0.3, {}, () => (a += c())); s.run(0.1, { brake: 1 }); s.run(0.3, { brake: 1 }, () => (b += c())); expect(b).toBeGreaterThan(a); });
+  it('freio de mão solta a traseira', () => { const slip = (hb: boolean) => { const s = setup('uno-traseira'); s.run(3.2, { throttle: 1 }); let m = 0; s.run(0.8, { steer: 1, handbrake: hb, throttle: 0.3 }, () => (m = Math.max(m, Math.hypot(s.v.wheels[2].slip, s.v.wheels[2].slipLat)))); return m; }; expect(slip(true)).toBeGreaterThan(slip(false) * 1.5); });
+  it('gelo segura menos que neve, que segura menos que asfalto', () => { expect(SURFACES[ICE].mu).toBeLessThan(SURFACES[PACKED].mu); expect(SURFACES[PACKED].mu).toBeLessThan(SURFACES[ASPHALT].mu); });
+  it('salvar e carregar o estado reproduz a mesma trajetória', () => { const a = setup(); a.run(2, { throttle: 1 }); const st = a.v.save(new Float32Array(STATE_FLOATS)), b = setup(); b.v.load(st); b.w.step; a.v.load(st); a.run(0.5, { throttle: 1, steer: 0.3 }); b.run(0.5, { throttle: 1, steer: 0.3 }); expect(Math.hypot(a.v.p.x - b.v.p.x, a.v.p.y - b.v.p.y, a.v.p.z - b.v.p.z)).toBeLessThan(0.02); });
+  it('uma batida entre carros empurra o que estava parado', () => { const s = setup('uno-mille', 4), o = new Vehicle(RAPIER, s.w, getVehicleSpec('uno-mille'), track), i = track.nearest(s.v.p.x, s.v.p.z), p = track.pointAt(i + 12, track.lateralAt(s.v.p.x, s.v.p.z, i)); o.place(p.x, p.y + 0.05, p.z, p.yaw); let m = 0; s.run(4, { throttle: 1 }, () => { o.step(neutralInput()); o.sync(); m = Math.max(m, o.speed); }); expect(m).toBeGreaterThan(1.5); expect(Number.isFinite(o.p.x)).toBe(true); });
+  it('não explode com entradas aleatórias por 40 s', () => { const s = setup('uno-4x4'); let r = 7; const n = () => ((r = (r * 16807) % 2147483647) / 2147483647); let i: Partial<CarInput> = {}; for (let k = 0; k < 80; k++) { i = { throttle: n(), brake: n() > 0.8 ? 1 : 0, steer: n() * 2 - 1, handbrake: n() > 0.85 }; s.run(0.5, i); expect(Number.isFinite(s.v.p.x + s.v.p.y + s.v.p.z)).toBe(true); expect(s.v.speed).toBeLessThan(70); } });
+});

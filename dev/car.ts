@@ -1,0 +1,9 @@
+import * as THREE from 'three';
+import { installFog, Lighting } from '../src/graphics/lighting'; import { makeNoise } from '../src/graphics/textures'; import { CarFleet } from '../src/vehicles/carFleet'; import { CarView } from '../src/gameplay/session'; import { VEHICLES } from '../shared/vehicle';
+installFog(); const q = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 0.9; document.body.append(r.domElement);
+const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.05, 2000), L = new Lighting(r, s, q.get('w') ?? 'limpo'); L.setShadow(2048, 30, true);
+const t0 = performance.now(), f = new CarFleet(makeNoise(), true, 2048); console.log('frota ms', performance.now() - t0, 'tris', (f.group.children as THREE.InstancedMesh[]).map((m) => m.geometry.getAttribute('position').count / 3).join(' ')); s.add(f.group); f.lights = q.has('l');
+const g = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.8 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.add(g);
+const cars = [0, 1, 2].map((i) => { const c = new CarView(i, 'a', i, VEHICLES[i]); c.x = i * 3; c.z = -i * 5; c.comp = [0.073, 0.073, 0.073, 0.073]; c.steer = i ? 0 : 0.25; return c; });
+(window as any).view = (x: number, y: number, z: number, tx = 0, ty = 0.7, tz = 0, fov = 32) => { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(x, y, z); cam.lookAt(tx, ty, tz); cam.updateMatrixWorld(); f.update(cars, cam, 0, new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), 0); r.render(s, cam); };
+(window as any).view(4, 1.6, 5.5);

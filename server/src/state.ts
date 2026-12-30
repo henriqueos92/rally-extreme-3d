@@ -1,0 +1,30 @@
+import { MapSchema, Schema, type } from '@colyseus/schema';
+
+/** Estado de baixa frequência (lobby, placar). O movimento segue em pacotes binários. */
+export class PlayerState extends Schema {
+  @type('uint8') id = 0;
+  @type('string') name = '';
+  @type('string') vehicle = 'uno-mille';
+  @type('uint8') color = 0;
+  @type('boolean') ready = false;
+  @type('boolean') connected = true;
+  @type('uint16') ping = 0;
+  @type('uint8') lap = 0;
+  @type('uint8') cp = 0;
+  @type('uint8') rank = 0;
+  @type('int32') finish = -1;
+  @type('int32') best = 0;
+  @type('uint16') points = 0;
+}
+export class RaceState extends Schema {
+  @type('string') phase = 'grid';
+  @type('string') track = 'serra-branca';
+  @type('string') weather = 'limpo';
+  @type('uint8') laps = 2;
+  @type('string') host = '';
+  @type('boolean') isPrivate = false;
+  @type('uint32') phaseTick = 0;
+  @type('uint32') tick = 0;
+  @type('uint16') race = 0;
+  @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
+}
