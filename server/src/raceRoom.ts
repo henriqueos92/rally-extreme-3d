@@ -64,7 +64,7 @@ export class RaceRoom extends Room<{ state: RaceState }> {
 
   private buildSim() { this.sim = new RaceSim(RAPIER, getTrack(this.state.track), this.state.laps); this.sim.grace = GRACE_SECONDS; this.sim.parkAfter = PARK_SECONDS; }
   private rebuild() {
-    const old = this.sim; this.buildSim();
+    const old = this.sim; this.buildSim(); this.sim.tick = this.sim.phaseTick = old.tick; // o relógio não volta: os clientes descartam pacotes com tick antigo
     for (const s of this.sessions.values()) { if (!s.car) continue; const c = this.sim.addCar(s.car.id, s.car.name, s.car.vehicle.spec.id, s.car.color); c.points = s.car.points; if (s.car.away) this.sim.drop(c.id); s.car = c; }
     old.dispose();
   }
