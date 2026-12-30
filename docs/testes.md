@@ -18,7 +18,9 @@ Para pôr robôs numa sala aberta: `npx tsx scripts/bots.ts CODIGO 5`.
 
 ## Testes automáticos
 
-81 de 81 passam (72 de unidade e 9 com servidor real). Cobrem física, superfícies, pista, corrida, IA, protocolo, validação de entradas, controle de qualidade e salas: criação, código, anfitrião, largada sincronizada, queda com volta à mesma vaga, pacote inválido, 30 aceitos e o 31º recusado.
+124 de 124 passam (111 de unidade e 13 com servidor real). Cobrem física, superfícies, pista, corrida, IA, protocolo, validação de entradas, controle de qualidade e salas: criação, código, anfitrião, largada sincronizada, queda com volta à mesma vaga, anfitrião que cai e recupera o comando, abandono por prazo, fim automático, encerramento antecipado sem pontos, pacote inválido, 30 aceitos e o 31º recusado. Em cada pista, conferem também se nada sólido invade o leito, se o carro da prévia fica em lugar livre e se a pista não encosta no mar nem no rio.
+
+Numa rodada em paralelo, um teste falhou com "fetch failed" ao entrar na sala. Não se repetiu em duas execuções seguintes nem em 96 pedidos com pausa de 5 s. A suspeita é conexão ociosa fechada no instante do reuso: o servidor passou a mantê-la por 75 s e o jogo tenta de novo uma vez.
 
 ## Carga do multiplayer
 
@@ -26,22 +28,30 @@ Servidor e pilotos no mesmo computador, com rede simulada. Os pilotos são guiad
 
 | Pilotos | Rede (latência / variação / perda) | Tick | ms por tick | CPU | Memória | Saída do servidor | Posição dos outros, erro P95 | Diferença na largada |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 40 / 10 / 0,5% | 60 Hz | 1,26 | 10% | 291 MB | 5 KB/s | sem dado útil | 0 ms |
-| 5 | 40 / 10 / 0,5% | 60 Hz | 1,41 | 9% | 103 MB | 22 KB/s | 4 cm | 11 ms |
-| 10 | 40 / 10 / 0,5% | 60 Hz | 0,95 | 9% | 129 MB | 71 KB/s | 6 cm | 13 ms |
-| 20 | 40 / 10 / 0,5% | 60 Hz | 1,50 | 13% | 122 MB | 251 KB/s | 8 cm | 14 ms |
-| 30 | sem atraso | 60 Hz | 1,34 | 13% | 137 MB | 541 KB/s | 5 cm | 19 ms |
-| 30 | 100 / 25 / 2% | 60 Hz | 1,85 | 18% | 135 MB | 540 KB/s | 17 cm | 11 ms |
-| 30, em Paris | 100 / 25 / 2% | 60 Hz | 0,97 | 12% | 123 MB | 541 KB/s | 22 cm | 9 ms |
+| 2 | 40 / 10 / 0,5% | 60 Hz | 1,20 | 10% | 414 MB | 5 KB/s | sem dado útil | 0 ms |
+| 5 | 40 / 10 / 0,5% | 60 Hz | 1,17 | 10% | 161 MB | 22 KB/s | 4 cm | 6 ms |
+| 10 | 40 / 10 / 0,5% | 60 Hz | 1,19 | 12% | 122 MB | 71 KB/s | 5 cm | 15 ms |
+| 20 | 40 / 10 / 0,5% | 60 Hz | 1,04 | 11% | 164 MB | 253 KB/s | 9 cm | 13 ms |
+| 30 | 100 / 25 / 2% | 60 Hz | 1,09 | 12% | 133 MB | 540 KB/s | 15 cm | 12 ms |
 
-CPU é a fração de um núcleo. Cada piloto recebe cerca de 18 KB/s com 30 na pista. Nas duas rodadas de 30, todos ficaram conectados, todos viram todos e nenhum tick estourou o tempo.
+Rodadas em Roma, a pista com mais construções. A memória da primeira linha inclui a geração da pista na hora; o servidor publicado lê as pistas prontas.
+
+CPU é a fração de um núcleo. Cada piloto recebe cerca de 18 KB/s com 30 na pista. Com 30, todos ficaram conectados, todos viram todos e nenhum tick estourou o tempo.
 
 ### O que estes números não provam
 
 - Nas rodadas de 30, 6 pilotos usam o cliente completo do jogo e 24 são leves: mandam os mesmos pacotes, mas sem predição local. Com 30 clientes completos, este computador não dá conta de simular todos.
 - Pela internet houve só um teste curto no Render grátis: um navegador e 3 robôs, todos do mesmo computador, com cerca de 150 ms de resposta na Virgínia e 225 ms na região padrão. Nada foi medido com vários computadores.
-- As corridas de carga duram 16 segundos. Não houve teste de horas seguidas.
+- As rodadas da tabela duram 14 segundos. Não houve teste de horas seguidas.
 - A perda é simulada como atraso de retransmissão, como acontece no TCP.
+
+### Prova inteira com 30 e quedas de conexão
+
+`TRACK=vale-do-gelo DROPS=4 FINISH=1 npx tsx tests/performance/load.ts 30 140 40 10 0.5`
+
+12 dos 30 pilotos tiveram a conexão derrubada no meio da corrida. Os 12 voltaram sozinhos à própria vaga, ninguém foi perdido, e a sala passou por todas as etapas sem ajuda: contagem, corrida, chegada, resultado e espera da próxima prova. O servidor ficou em 60 Hz, com 3,3 ms por tick e a máquina quente. Houve um tranco único de 135 ms, de causa não isolada.
+
+Nesse teste o prazo após o vencedor foi encurtado de 90 para 20 s, e só 5 chegaram a tempo. Na simulação da mesma prova sem rede, os 30 chegaram: o último, 68 s depois do primeiro.
 
 ### Efeito do calor
 
@@ -55,7 +65,9 @@ Isso revelou um defeito real, já corrigido: um cliente lento refazia a prediç�
 | --- | --- |
 | 30 carros, 1280×720, qualidade média, máquina fria | 60 FPS (16,7 ms; P95 17,9 ms), sem corte automático |
 | 30 carros, 1426×1239, máquina quente | cerca de 30 a 36 FPS, já no corte máximo |
-| 6 carros, 1024×768, qualidade média, logo após a largada | Serra Branca 9,8 ms, Paris 9,0 ms, deserto 8,7 ms por quadro |
+| 30 carros, 1024×768, qualidade média, logo após a largada, máquina fria | Paris 13,9 ms (P95 16,4), Roma 12,1 ms (P95 13,5), deserto com tempestade de areia 11,1 ms (P95 12,3) |
+| 13 carros, mesma situação | Paris 10,7 ms, Roma 11,1 ms, deserto 10,8 ms |
+| 30 carros no deserto, máquina quente | 45 ms por quadro |
 | 6 carros, 1280×720 | baixa 8,7 ms, média 10,8 ms, alta 16,9 ms por quadro |
 
 A segunda linha foi medida antes de limitar o número de carros com modelo detalhado, e não foi repetida. O ganho desse limite não foi isolado.
@@ -64,7 +76,9 @@ O primeiro carregamento leva cerca de 12 s, porque o navegador compila os efeito
 
 ## Verificado no navegador
 
-Menu, corrida solo, contra o relógio, contra a IA, resultado, replay, reinício, configurações, criação de sala, lobby, corrida com robôs, queda e reconexão, duas pistas, céu limpo, nevasca e entardecer. Sem erros no console.
+Menu, corrida solo, contra o relógio, contra a IA, resultado, replay, reinício, configurações, criação de sala, lobby, corrida com robôs, queda e reconexão, as cinco pistas, céu limpo, nevasca, tempestade de areia e entardecer.
+
+Sequência completa numa sala com 3 robôs: trocar entre as pistas, largar no deserto, recarregar a página e voltar como anfitrião, encerrar com confirmação, escolher o Vale do Gelo, correr até o fim (vencedor, tempos e DNF na tela), trocar para Roma e largar de novo. A prévia acompanhou a pista em todas as trocas, em 2,4 a 10 s no modo de desenvolvimento.
 
 ## Não verificado
 
@@ -72,3 +86,4 @@ Menu, corrida solo, contra o relógio, contra a IA, resultado, replay, reinício
 - Imagem Docker: o Docker estava desligado.
 - Firefox, Safari, Windows, celulares e outras placas de vídeo.
 - Tempo nublado na versão final.
+- Sons novos (água, cidade, areia, freada): conferidos só pelos níveis de volume; ninguém ouviu.

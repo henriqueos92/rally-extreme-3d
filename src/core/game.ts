@@ -205,6 +205,7 @@ export class Game {
   /** Desloca o enquadramento para a parte livre: ao lado do painel ou, no celular, acima dele. */
   private shift(idle: boolean) {
     const c = this.rig.cam, W = innerWidth, H = innerHeight, r = idle ? document.querySelector('#ui .panel.left, #ui .menu')?.getBoundingClientRect() : undefined, side = r && W - r.width > 260 ? r.width : 0, low = r && !side && r.top > 120 ? H - r.top : 0;
-    this.veil.inset(side); if (side || low) c.setViewOffset(W, H, -side / 2, low / 2, W, H); else if (c.view?.enabled) c.clearViewOffset();
+    this.veil.inset(side); const z = low ? 1.9 : 1; // na faixa estreita do celular, mostra uma área maior para o carro caber inteiro
+    if (side || low) c.setViewOffset(W, H, -side / 2 - (W * (z - 1)) / 2, (low / 2) * z - (H * (z - 1)) / 2 + (low ? H * 0.05 : 0), W * z, H * z); else if (c.view?.enabled) c.clearViewOffset();
   }
 }

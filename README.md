@@ -33,15 +33,15 @@ As teclas podem ser trocadas em Configurações.
 | Pista | O que tem |
 | --- | --- |
 | Serra Branca, Vale do Gelo | Neve, floresta e lago congelado |
-| Paris | Champs-Élysées, Arco do Triunfo, Louvre, Sainte-Chapelle, ponte Alexandre III e Torre Eiffel |
-| Roma | Coliseu, aqueduto, Fontana di Trevi, São Pedro, Capela Sistina e Castelo de Santo Ângelo |
-| Deserto das Maravilhas | Pirâmides, Esfinge, Mão do Deserto, moais enterrados, cânion e Petra |
+| Paris | Champs-Élysées, Arco do Triunfo, Louvre, Sainte-Chapelle, ponte Alexandre III, Torre Eiffel com jardins, fontes e cafés |
+| Roma | Coliseu, Fórum, aqueduto, Fontana di Trevi, escadaria, São Pedro, Capela Sistina e Castelo de Santo Ângelo |
+| Deserto das Maravilhas | Pirâmides, Esfinge, Mão do Deserto, litoral com moais, cânion e Petra |
 
 São cenários inspirados nos lugares, feitos por código, sem escala nem posição reais.
 
 ## Entrar e sair de uma corrida
 
-Quem sai no meio aparece como "Abandonou". Se voltar, assiste aos outros e pode trocar de carro e de câmera. A prova termina quando todos chegam, ou 90 segundos depois do primeiro. O anfitrião pode recomeçar ou encerrar a qualquer momento pelo menu (Esc).
+Quem sai no meio aparece como "Abandonou". Se voltar, assiste aos outros e pode trocar de carro e de câmera. Quem cai ou recarrega a página tem 60 segundos para voltar à mesma vaga, com volta e checkpoint guardados. A prova termina quando todos chegam, ou 90 segundos depois do primeiro. O anfitrião pode recomeçar ou encerrar a qualquer momento pelo menu (Esc); se ele cair, outro piloto assume até ele voltar.
 
 ## Comandos
 

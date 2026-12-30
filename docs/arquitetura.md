@@ -18,13 +18,18 @@ tests/    unit, multiplayer (servidor real), performance (carga)
 - **Carros dos outros.** Longe, interpolação no passado. Perto (menos de 55 m), projeção para o presente, para o contato ser justo.
 - **Contato entre carros.** Além da colisão rígida do Rapier, `shared/contact.ts` aplica uma força que cresce com o quanto as latarias se apertam e amortece a separação, com atrito lateral. O amassado, os riscos e as faíscas são só visuais, calculados em cada tela.
 - **Cenários.** Cada pista tem um tema que troca pisos, cores, vegetação e clima. As cinco faixas de piso são as mesmas no protocolo; muda o que cada uma significa. Prédios e monumentos são sólidos na simulação.
+- **Ciclo da corrida.** `shared/lifecycle.ts` lista as etapas da sala (espera, contagem, corrida, chegada, resultado, cancelada, retorno) e as passagens permitidas. Só o servidor muda de etapa, e cada uma tem prazo; por isso nenhuma sala fica presa numa prova encerrada.
+- **Queda e retorno.** A vaga fica guardada por 60 s. O carro freia, sai do caminho e volta com volta, checkpoint e tempo. O comando da sala é emprestado a outro piloto e devolvido no retorno.
+- **Prévia da pista.** `trackLoader.ts` gera a pista em segundo plano (Web Worker) e `presentation.ts` diz onde o carro posa em cada uma. O pedido mais recente vence: trocar rápido não deixa a pista errada na tela.
+- **Monumentos e cidade.** `landmarks.ts` e `landmarksExtra.ts` constroem os volumes; `city.ts`, o mar, os cafés e a cidade até o horizonte. O que o carro alcança é sólido em `shared/landmarks.ts`; a cidade distante é só imagem.
+- **Imagens dos cartões.** Fotografadas pelo próprio jogo em `dev/world.html` (função `card()`), gravadas em `public/tracks/`.
 - **Pistas prontas no servidor.** O build grava as pistas em `server/dist/tracks`, e o servidor só as lê. Sem os arquivos, ele gera na hora.
 - **Banda.** 28 bytes por carro. Carros a menos de 160 m vão em todo envio; os demais, um a cada quatro.
 - **WebSocket sobre TCP.** Escolhido pela compatibilidade. Custo: uma perda de pacote segura os seguintes por cerca de 200 ms.
-- **Recursos por código.** Modelos, texturas e sons são gerados na carga. Por isso não há etapa de compressão de texturas (KTX2/Basis): não há imagem para baixar.
+- **Recursos por código.** Modelos, texturas e sons são gerados na carga. Só as cinco imagens dos cartões são arquivos (cerca de 130 KB). Por isso não há etapa de compressão de texturas (KTX2/Basis).
 - **WebGL 2** em vez de WebGPU, pelo alcance em Chrome e Edge atuais.
 
-## Os 12 recursos visuais
+## Recursos visuais
 
 | Recurso | Onde | Alternativa leve |
 | --- | --- | --- |
@@ -38,6 +43,7 @@ tests/    unit, multiplayer (servidor real), performance (carga)
 | Dispersão subsuperficial | aproximação na neve e no gelo | mantido |
 | Partículas | neve, torrões, gelo, poeira, fumaça, impacto | de 3600 para 500 |
 | Luz volumétrica | sol, neblina e faróis | desligada no Baixo |
+| Ar quente | deserto, no horizonte | desligado no Baixo |
 | Desfoque de movimento | por velocidade, ajustável | desligado no Baixo |
 | Correção de cor | por clima | mantido |
 
