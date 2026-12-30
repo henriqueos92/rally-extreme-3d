@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CarView } from '../gameplay/session';
 import type { Track } from '../../shared/track';
+import type { Stage } from '../environments/presentation';
 import { COCKPIT_EYE } from '../vehicles/fiatUno';
 
 export const CAMERAS = ['proxima', 'distante', 'cockpit', 'lateral', 'cinematica', 'geral'] as const;
@@ -9,20 +10,19 @@ export const CAMERA_NAMES: Record<CameraMode, string> = { proxima: 'Terceira pes
 
 export class CameraRig {
   cam = new THREE.PerspectiveCamera(58, 1, 0.12, 9000); mode: CameraMode = 'proxima'; vel = new THREE.Vector3(); cutFlag = false; lookBack = false; fovUser = 58;
-  private pos = new THREE.Vector3(); private look = new THREE.Vector3(); private yaw = 0; private y = 0; private init = false; private sh = 0; private pv = new THREE.Vector3(); private shot = -1; private shotT = 0; private q = new THREE.Quaternion(); private prev = new THREE.Vector3(); private orbit = 0;
+  private pos = new THREE.Vector3(); private look = new THREE.Vector3(); private yaw = 0; private y = 0; private init = false; private sh = 0; private pv = new THREE.Vector3(); private shot = -1; private shotT = 0; private q = new THREE.Quaternion(); private prev = new THREE.Vector3();
   constructor(private track: Track) {}
   reset() { this.init = false; this.shot = -1; }
   next() { this.mode = CAMERAS[(CAMERAS.indexOf(this.mode) + 1) % CAMERAS.length]; this.reset(); return this.mode; }
+  /** Enquadramento fixo da prévia, nas telas de escolha. */
+  stage(st: Stage, dt: number) { this.pos.set(st.cam.x, st.cam.y, st.cam.z); this.look.set(st.look.x, st.look.y, st.look.z); this.init = false; this.put(st.fov, 0, 0, Math.max(dt, 1e-4)); }
   /** `others`: carros de que a câmera de trás precisa desviar por cima. */
-  update(c: CarView, dt: number, idle = false, others?: Iterable<CarView>) {
+  update(c: CarView, dt: number, _idle = false, others?: Iterable<CarView>) {
     const cam = this.cam, fx = 2 * (c.qx * c.qz + c.qy * c.qw), fz = 1 - 2 * (c.qx ** 2 + c.qy ** 2), v = c.speed, h = Math.max(dt, 1e-4); this.cutFlag = false;
     // impacto: diferença brusca de velocidade
     const jolt = Math.hypot(c.vx - this.pv.x, c.vy - this.pv.y, c.vz - this.pv.z); this.pv.set(c.vx, c.vy, c.vz); if (jolt > 1.6 && this.init) this.sh = Math.min(1, this.sh + jolt * 0.09); this.sh *= Math.exp(-dt * 5);
     const rough = c.grounded ? Math.min(1, v / 40) : 0.1, n = (s: number) => Math.sin(performance.now() * 0.001 * s), sx = (n(47) + n(83)) * 0.004 * rough + (Math.random() - 0.5) * this.sh * 0.18, sy = (n(59) + n(97)) * 0.005 * rough + (Math.random() - 0.5) * this.sh * 0.18;
     let fov = this.fovUser; const travel = v > 3 && c.forward > 0 ? Math.atan2(c.vx, c.vz) : Math.atan2(fx, fz), face = Math.atan2(fx, fz); let d = travel - face; d = Math.atan2(Math.sin(d), Math.cos(d)); const want = face + d * 0.55;
-    if (idle) { // grid e telas: órbita lenta
-      this.orbit += dt * 0.16; const a = face - 0.62 + Math.sin(this.orbit) * 0.42, r = 5.4; this.pos.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); this.pos.y = Math.max(this.track.heightAt(this.pos.x, this.pos.z) + 0.55, c.y + 1.15 + Math.cos(this.orbit * 0.7) * 0.5); this.look.set(c.x, c.y + 0.78, c.z); fov = 40; this.init = false; this.put(fov, 0, 0, h); return;
-    }
     if (this.mode === 'cockpit') {
       this.q.set(c.qx, c.qy, c.qz, c.qw); this.pos.set(...COCKPIT_EYE).applyQuaternion(this.q).add(new THREE.Vector3(c.x, c.y + 0.02 + sy * 0.8, c.z)); cam.position.copy(this.pos); const turn = Math.max(-0.35, Math.min(0.35, d * 0.5 + c.steer * 0.25)) + (this.lookBack ? Math.PI : 0); cam.quaternion.copy(this.q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.085 + sy * 0.3, Math.PI + turn, sx * 0.3, 'YXZ'))); cam.fov = 72; cam.updateProjectionMatrix(); this.finish(h); this.init = true; return;
     }

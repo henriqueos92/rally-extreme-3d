@@ -16,11 +16,9 @@ import { drawTrack } from './hud';
 /** O mesmo tempo muda de nome conforme o lugar: nevasca, chuva ou tempestade de areia. */
 export const weatherNames = (track: string) => ART[TRACKS.find((t) => t.id === track)?.theme ?? 'neve'].weather;
 const DRIVE = { FWD: 'Dianteira', AWD: 'Integral', RWD: 'Traseira' };
-const tracks = new Map<string, Track>();
 const outlines = new Map<string, Track>();
 /** Só o traçado, para os cartões do menu. */
-const outlineOf = (id: string) => { let t = tracks.get(id) ?? outlines.get(id); if (!t) outlines.set(id, (t = Track.outline(TRACKS.find((x) => x.id === id)!))); return t; };
-export const trackOf = (id: string) => { let t = tracks.get(id); if (!t) { t = new Track(TRACKS.find((x) => x.id === id) ?? TRACKS[0]); tracks.set(id, t); } return t; };
+const outlineOf = (id: string) => { let t = outlines.get(id); if (!t) outlines.set(id, (t = Track.outline(TRACKS.find((x) => x.id === id)!))); return t; };
 
 export interface LobbyData { code: string; isPrivate: boolean; track: string; weather: string; laps: number; phase: string; host: string; me: string; players: { key: string; id: number; name: string; vehicle: string; color: number; ready: boolean; connected: boolean; ping: number; points: number }[] }
 /** O que as telas podem pedir ao jogo. */
@@ -47,20 +45,27 @@ export class Screens {
     const a = this.a, i = (t: string, f: () => void) => h('button', { type: 'button', onclick: () => { a.click(); f(); } }, t), m = () => this.menu();
     this.show('menu', h('div', { class: 'menu' }, this.plate(), h('nav', { 'aria-label': 'Menu principal' }, i('Jogar sozinho', () => this.solo()), i('Multiplayer', () => this.multi()), i('Criar sala', () => this.create()), i('Entrar em sala', () => this.multi(true)), h('hr'), i('Selecionar veículo', () => this.vehicle(m)), i('Selecionar pista', () => this.track(m)), i('Configurações', () => this.settings(m)), i('Créditos', () => this.credits())), h('footer', {}, 'Teclado: setas ou WASD, espaço para o freio de mão. Gamepad também funciona.')));
   }
-  private trackCards(cur: string, f: (id: string) => void) { return h('div', { class: 'cards' }, TRACKS.map((d) => { const t = outlineOf(d.id), cv = h('canvas'), b = loadBest(d.id); drawTrack(cv, t, 210, 104); return h('button', { class: 'card', type: 'button', 'aria-pressed': String(cur === d.id), onclick: () => { this.a.click(); f(d.id); } }, cv, h('b', {}, d.name), h('small', {}, `${(t.length / 1000).toFixed(1).replace('.', ',')} km. ${d.description}`), b ? h('small', {}, `Sua melhor volta: ${fmt(b.lap)}`) : null); })); }
+  private trackCards(cur: string, f: (id: string) => void) {
+    return h('div', { class: 'cards', role: 'group', 'aria-label': 'Pista' }, TRACKS.map((d) => {
+      const t = outlineOf(d.id), cv = h('canvas'), b = loadBest(d.id); drawTrack(cv, t, 84, 56, 2);
+      return h('button', { class: 'card tcard', type: 'button', 'data-track': d.id, 'aria-pressed': String(cur === d.id), onclick: () => { this.a.click(); f(d.id); } },
+        h('div', { class: 'pic' }, h('img', { src: `./tracks/${d.id}.webp`, alt: '', loading: 'lazy', onerror: (e: Event) => (e.target as HTMLElement).remove() }), cv),
+        h('div', { class: 'txt' }, h('b', {}, d.name), h('small', { class: 'strong' }, d.place), h('small', {}, `${(t.length / 1000).toFixed(1).replace('.', ',')} km, ${d.defaultLaps} voltas, dificuldade ${d.difficulty.toLowerCase()}`), h('small', {}, d.terrain), b ? h('small', {}, `Sua melhor volta: ${fmt(b.lap)}`) : null));
+    }));
+  }
   private weather(track: string, cur: string, f: (w: string) => void) { return this.seg('Tempo', Object.entries(weatherNames(track)), cur, f); }
 
   solo() {
-    const { a } = this, s = a.s, upd = () => { a.save(); this.solo(); };
+    const { a } = this, s = a.s, top = this.current === 'solo' ? this.root.querySelector('.body')?.scrollTop ?? 0 : 0, upd = () => { a.save(); this.solo(); };
     this.show('solo', this.panel('Jogar sozinho', 'left', [
       this.seg('Modo', [['ia', 'Contra a IA'], ['livre', 'Corrida livre'], ['relogio', 'Contra o relógio']], s.mode, (v) => { s.mode = v; upd(); }),
       s.mode === 'ia' ? this.slide('Adversários', 1, MAX_PLAYERS - 1, 1, s.bots, (v) => { s.bots = v; a.save(); }, String) : null,
       s.mode === 'ia' ? this.seg('Dificuldade', [['facil', 'Fácil'], ['medio', 'Média'], ['dificil', 'Difícil']], s.difficulty, (v) => { s.difficulty = v; a.save(); }) : null,
       s.mode === 'relogio' ? h('p', { class: 'note' }, 'Pista vazia. A cada checkpoint você vê a diferença para a sua melhor volta.') : null,
-      this.trackCards(s.track, (id) => { s.track = id; s.laps = TRACKS.find((t) => t.id === id)!.defaultLaps; upd(); }), this.weather(s.track, s.weather, (w) => { s.weather = w; a.save(); }), this.slide('Voltas', 1, 10, 1, s.laps, (v) => { s.laps = v; a.save(); }, String),
-    ], [this.btn('Largar', () => a.solo(), 'go', { autofocus: true }), this.btn('Trocar veículo', () => this.vehicle(() => this.solo())), this.btn('Voltar', () => this.menu())]));
+      this.trackCards(s.track, (id) => { s.track = id; s.laps = TRACKS.find((t) => t.id === id)!.defaultLaps; upd(); }), this.weather(s.track, s.weather, (w) => { s.weather = w; a.save(); a.preview(); }), this.slide('Voltas', 1, 10, 1, s.laps, (v) => { s.laps = v; a.save(); }, String),
+    ], [this.btn('Largar', () => a.solo(), 'go', { autofocus: true }), this.btn('Trocar veículo', () => this.vehicle(() => this.solo())), this.btn('Voltar', () => this.menu())])); this.root.querySelector('.body')!.scrollTop = top; a.preview();
   }
-  track(back: () => void) { const s = this.a.s, upd = () => { this.a.save(); this.track(back); this.a.preview(); }; this.show('track', this.panel('Pista', 'left', [this.trackCards(s.track, (id) => { s.track = id; s.laps = TRACKS.find((t) => t.id === id)!.defaultLaps; upd(); }), this.weather(s.track, s.weather, (w) => { s.weather = w; upd(); })], [this.btn('Pronto', back, 'go')])); }
+  track(back: () => void) { const s = this.a.s, top = this.current === 'track' ? this.root.querySelector('.body')?.scrollTop ?? 0 : 0, upd = () => { this.a.save(); this.track(back); }; this.show('track', this.panel('Pista', 'left', [this.trackCards(s.track, (id) => { s.track = id; s.laps = TRACKS.find((t) => t.id === id)!.defaultLaps; upd(); }), this.weather(s.track, s.weather, (w) => { s.weather = w; upd(); })], [this.btn('Pronto', back, 'go')])); this.root.querySelector('.body')!.scrollTop = top; this.a.preview(); }
   private vehiclePick(v: string, c: number, onV: (v: string) => void, onC: (c: number) => void) {
     const bar = (l: string, k: number) => [h('span', {}, l), h('i', { style: `--v:${Math.round(k * 100)}%` })];
     return [h('div', { class: 'cards' }, VEHICLES.map((x) => h('button', { class: 'card', type: 'button', 'aria-pressed': String(v === x.id), onclick: () => { this.a.click(); onV(x.id); } }, h('b', {}, x.name), h('small', {}, x.tagline), h('div', { class: 'bars' }, bar('Força', x.torque / x.mass / 0.21), bar('Tração', x.drive === 'AWD' ? 1 : x.drive === 'FWD' ? 0.72 : 0.55), bar('Leveza', 780 / x.mass)), h('small', {}, `Tração ${DRIVE[x.drive].toLowerCase()}, ${x.mass} kg`)))),
@@ -81,18 +86,18 @@ export class Screens {
     })();
   }
   create() {
-    const a = this.a, s = a.s, note = h('p', { class: 'note', role: 'status' }); let priv = true; const go = this.btn('Criar sala', () => void this.guard(go, note, () => a.enter('create', { private: priv })), 'go'), cards = h('div', { class: 'stack' }), draw = () => cards.replaceChildren(this.trackCards(s.track, (id) => { s.track = id; s.laps = TRACKS.find((t) => t.id === id)!.defaultLaps; a.save(); draw(); }), this.weather(s.track, s.weather, (w) => { s.weather = w; a.save(); })); draw();
-    this.show('create', this.panel('Criar sala', 'left', [this.nick(), this.seg('Quem pode entrar', [['p', 'Só com o código'], ['a', 'Qualquer pessoa']], 'p', (v) => { priv = v === 'p'; }), cards, this.slide('Voltas', 1, 10, 1, s.laps, (v) => { s.laps = v; a.save(); }, String), h('p', { class: 'note' }, `Cabem até ${MAX_PLAYERS} pilotos. Você dá a largada.`), note], [go, this.btn('Voltar', () => this.menu())]));
+    const a = this.a, s = a.s, note = h('p', { class: 'note', role: 'status' }); let priv = true; const go = this.btn('Criar sala', () => void this.guard(go, note, () => a.enter('create', { private: priv })), 'go'), cards = h('div', { class: 'stack' }), draw = () => cards.replaceChildren(this.trackCards(s.track, (id) => { s.track = id; s.laps = TRACKS.find((t) => t.id === id)!.defaultLaps; a.save(); draw(); a.preview(); }), this.weather(s.track, s.weather, (w) => { s.weather = w; a.save(); a.preview(); })); draw();
+    this.show('create', this.panel('Criar sala', 'left', [this.nick(), this.seg('Quem pode entrar', [['p', 'Só com o código'], ['a', 'Qualquer pessoa']], 'p', (v) => { priv = v === 'p'; }), cards, this.slide('Voltas', 1, 10, 1, s.laps, (v) => { s.laps = v; a.save(); }, String), h('p', { class: 'note' }, `Cabem até ${MAX_PLAYERS} pilotos. Você dá a largada.`), note], [go, this.btn('Voltar', () => this.menu())])); a.preview();
   }
   lobby(d: LobbyData) {
     const a = this.a, me = d.players.find((p) => p.key === d.me), host = d.host === d.me, key = JSON.stringify(d, (k, v) => (k === 'ping' ? undefined : v)); if (!me) return; if (this.current === 'lobby' && key === this.lobbyKey) { for (const p of d.players) { const c = this.root.querySelector(`[data-ping="${p.id}"]`); if (c && p.connected) c.textContent = `${p.ping} ms`; } return; } const scroll = this.root.querySelector('.body')?.scrollTop ?? 0, foc = (document.activeElement as HTMLElement)?.dataset?.f; if (this.current === 'lobby' && document.activeElement?.matches('input[type=range]:active')) return;
     const ready = d.players.filter((p) => p.ready).length, wait = d.players.filter((p) => !p.ready && p.key !== d.host).length, link = `${location.origin}${location.pathname}?sala=${d.code}`, copy = (t: string, m: string) => void navigator.clipboard?.writeText(t).then(() => toast(m), () => toast('Copie manualmente: ' + t));
-    this.show('lobby', this.panel(d.isPrivate ? 'Sala privada' : 'Sala pública', 'center wide', [h('div', { class: 'lobby' }, h('div', {},
+    this.show('lobby', this.panel(d.isPrivate ? 'Sala privada' : 'Sala pública', 'left wide', [h('div', { class: 'lobby' }, h('div', {},
       h('div', { class: 'row' }, h('span', { class: 'code' }, d.code), this.btn('Copiar código', () => copy(d.code, 'Código copiado'), 'small'), this.btn('Copiar convite', () => copy(link, 'Link do convite copiado'), 'small')),
       h('p', { class: 'note' }, `${d.players.length} de ${MAX_PLAYERS} pilotos, ${MAX_PLAYERS - d.players.length} vagas livres. ${ready} ${ready === 1 ? "pronto" : "prontos"}.`),
       h('table', {}, h('tr', {}, ['Piloto', 'Carro', 'Pontos', 'Conexão', ''].map((t) => h('th', {}, t))), d.players.map((p) => h('tr', { class: p.key === d.me ? 'me' : '' }, h('td', { class: 'name' }, h('i', { class: 'dot', style: `background:${hex(BODY_COLORS[p.color])}` }), p.name + (p.key === d.host ? ' (anfitrião)' : '')), h('td', {}, VEHICLES.find((v) => v.id === p.vehicle)?.name.replace(/^Uno (Mille )?/, '') ?? ''), h('td', {}, String(p.points)), h('td', { 'data-ping': p.id }, p.connected ? `${p.ping} ms` : 'Sem sinal'), h('td', { class: 'r' }, p.ready ? 'Pronto' : 'Aguardando'))))),
     h('div', {}, ...this.vehiclePick(me.vehicle, me.color, (v) => { a.s.vehicle = v; a.save(); a.send('vehicle', v); }, (c) => { a.s.color = c; a.save(); a.send('color', c); }),
-      ...(host ? [h('h3', {}, 'Prova'), this.seg('Pista', TRACKS.map((t) => [t.id, t.name] as [string, string]), d.track, (v) => a.send('settings', { track: v })), this.weather(d.track, d.weather, (w) => a.send('settings', { weather: w })), this.seg('Voltas', [1, 2, 3, 5, 10].map((n) => [n, String(n)] as [number, string]), d.laps, (n) => a.send('settings', { laps: n }))] : [h('h3', {}, 'Prova'), h('p', {}, `${TRACKS.find((t) => t.id === d.track)?.name}, ${weatherNames(d.track)[d.weather].toLowerCase()}, ${d.laps} ${d.laps > 1 ? 'voltas' : 'volta'}`)])))],
+      ...(host ? [h('h3', {}, 'Prova'), this.trackCards(d.track, (v) => a.send('settings', { track: v })), this.weather(d.track, d.weather, (w) => a.send('settings', { weather: w })), this.seg('Voltas', [1, 2, 3, 5, 10].map((n) => [n, String(n)] as [number, string]), d.laps, (n) => a.send('settings', { laps: n }))] : [h('h3', {}, 'Prova'), h('p', {}, `${TRACKS.find((t) => t.id === d.track)?.name}, ${weatherNames(d.track)[d.weather].toLowerCase()}, ${d.laps} ${d.laps > 1 ? 'voltas' : 'volta'}`)])))],
     [host ? this.btn(wait ? `Largar (${wait} sem confirmar)` : 'Largar', () => a.send('start'), 'go', { 'data-f': 'go' }) : h('span', { class: 'note grow' }, 'O anfitrião dá a largada.'), this.btn(me.ready ? 'Estou pronto' : 'Marcar como pronto', () => a.send('ready', !me.ready), me.ready ? 'on' : '', { 'data-f': 'ready' }), this.btn('Sair da sala', () => a.leave())]));
     this.lobbyKey = key; this.root.querySelector('.body')!.scrollTop = scroll; if (foc) this.root.querySelector<HTMLElement>(`[data-f=${foc}]`)?.focus();
   }

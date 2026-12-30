@@ -24,7 +24,7 @@ export class NetSession implements RaceSession {
 
   /** Credencial para retomar a vaga depois de recarregar a página. */
   get token() { return this.room.reconnectionToken; }
-  constructor(R: Rapier, public track: Track, public room: Room<any, any>, link: LinkConditions | null = null, private resolve?: (id: string) => Track) {
+  constructor(R: Rapier, public track: Track, public room: Room<any, any>, link: LinkConditions | null = null, private resolve?: (id: string) => Track | Promise<Track>) {
     this.R = R; const rc = room.reconnection; if (rc) { rc.minUptime = 800; rc.maxRetries = 18; } this.inL = new LinkSim(link); this.outL = new LinkSim(link);
     room.onMessage('welcome', (m: { id: number; tick: number; resumed?: boolean }) => this.welcome(m));
     room.onMessage('info', (m: NetInfo) => this.onInfo?.(m));
@@ -45,7 +45,10 @@ export class NetSession implements RaceSession {
   private onState(s: any) {
     if (this.closed) return;
     this.laps = s.laps; this.weather = s.weather; this.left = s.left ?? 0; this.stage = s.stage;
-    if (this.resolve && s.track && s.track !== this.track.def.id) this.setTrack(this.resolve(s.track));
+    this.wanted = s.track || this.track.def.id;
+    if (this.resolve && this.wanted !== this.track.def.id && this.fetching !== this.wanted) {
+      const id = this.wanted, t = this.resolve(id); if (t instanceof Promise) { this.fetching = id; void t.then((x) => { if (this.fetching === id) this.fetching = ''; if (this.closed || this.wanted !== id || this.track.def.id === id) return; this.setTrack(x); this.ensurePredictor(); this.onLobby?.(); }); } else this.setTrack(t);
+    }
     if (s.phase !== this.phase) { this.phase = s.phase; this.events.push({ type: 'phase', phase: s.phase }); }
     this.phaseTick = s.phaseTick; const seen = new Set<number>(); this.absent = []; this.spectator = !!s.players?.get(this.room.sessionId)?.spectator;
     s.players?.forEach((p: any) => {
@@ -64,7 +67,9 @@ export class NetSession implements RaceSession {
     this.track = t; const q = this.pred?.seq ?? 0; this.pred?.dispose(); this.latest = null; (this.pred as any) = undefined; this.remotes.clear(); this.shown.clear(); this.neigh.clear();
     for (const c of this.cars.values()) { const g = t.gridSlot(c.id); c.x = g.x; c.y = g.y; c.z = g.z; } this.keepSeq = q; this.onTrack?.(t);
   }
-  private keepSeq = 0;
+  private keepSeq = 0; private wanted = ''; private fetching = '';
+  /** A pista da sala ainda está sendo gerada neste navegador. */
+  get waitingTrack() { return !!this.wanted && this.wanted !== this.track.def.id; }
   private ensurePredictor() {
     const me = this.cars.get(this.localId); if (!me) { if (this.pred && this.spectator) { this.keepSeq = 0; this.pred.dispose(); (this.pred as any) = undefined; } return; }
     if (this.pred && this.pred.car.spec.id === me.spec.id) return;

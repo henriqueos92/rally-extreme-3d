@@ -3,6 +3,8 @@ import { ASPHALT, DIRT, ICE, PACKED, type Theme } from './surfaces';
 
 export interface TrackDef {
   id: string; name: string; description: string; seed: number;
+  /** Ficha da pista, para as telas de escolha. */
+  place: string; difficulty: 'Fácil' | 'Média' | 'Difícil'; terrain: string;
   /** x, z, altitude, meia largura */
   points: [number, number, number, number][];
   /** Trechos por fração do percurso: início, fim, superfície */
@@ -27,6 +29,7 @@ export interface TrackDef {
 export const TRACKS: TrackDef[] = [
   {
     id: 'serra-branca', name: 'Serra Branca', seed: 1407,
+    place: 'Serra Catarinense, Brasil', difficulty: 'Média', terrain: 'Neve compactada, gelo e terra',
     description: 'Floresta, serra e a travessia do lago congelado.',
     points: [
       [-60, -382, 30, 7.5], [60, -384, 30, 7.5], [180, -370, 32.5, 6], [290, -310, 40, 5.5], [330, -210, 48, 5.2], [270, -128, 56, 6],
@@ -43,6 +46,7 @@ export const TRACKS: TrackDef[] = [
   },
   {
     id: 'vale-do-gelo', name: 'Vale do Gelo', seed: 9021,
+    place: 'Patagônia, Argentina', difficulty: 'Fácil', terrain: 'Neve e gelo do lago',
     description: 'Circuito curto e veloz em volta do lago, com muito gelo.',
     points: [
       [-80, -250, 24, 7.5], [40, -254, 24, 7.5], [150, -235, 26, 6.5], [240, -170, 31, 6], [255, -70, 35, 6], [190, 0, 33, 6],
@@ -56,6 +60,7 @@ export const TRACKS: TrackDef[] = [
   },
   {
     id: 'paris', name: 'Paris', seed: 1889, theme: 'cidade', city: 'paris',
+    place: 'Paris, França', difficulty: 'Difícil', terrain: 'Paralelepípedo, asfalto e saibro',
     description: 'Champs-Élysées, Louvre, ponte Alexandre III, Sainte-Chapelle e por baixo da Torre Eiffel.',
     points: [
       [170, 300, 21, 8.4], [40, 303, 21, 8.4], [-90, 298, 21, 8], [-210, 288, 20.5, 7], [-335, 268, 20, 6.6], [-420, 205, 20, 6.6], [-430, 120, 20, 6.6],
@@ -75,6 +80,7 @@ export const TRACKS: TrackDef[] = [
   },
   {
     id: 'roma', name: 'Roma', seed: 753, theme: 'cidade', city: 'roma',
+    place: 'Roma, Itália', difficulty: 'Difícil', terrain: 'Paralelepípedo, asfalto e terra',
     description: 'Volta ao Coliseu, aqueduto, Fontana di Trevi e a praça de São Pedro, sobre paralelepípedos.',
     points: [
       [92, -222, 21, 8.4], [-20, -222, 21, 8.4], [-130, -216, 21, 8], [-235, -200, 21, 7], [-335, -188, 21, 6.8], [-425, -148, 21, 6.6], [-452, -55, 21, 6.6], [-418, 32, 22, 6.4], [-335, 66, 24, 6.2],
@@ -92,6 +98,7 @@ export const TRACKS: TrackDef[] = [
   },
   {
     id: 'deserto', name: 'Deserto das Maravilhas', seed: 2560, theme: 'deserto',
+    place: 'Egito, Jordânia, Chile e Rapa Nui', difficulty: 'Média', terrain: 'Areia batida, terra e areia fofa',
     description: 'Pirâmides, a Mão do Deserto, moai enterrados na areia e o cânion que leva a Petra.',
     points: [
       [150, -352, 16, 8.4], [30, -356, 16, 8.4], [-90, -350, 16, 8], [-220, -318, 17, 6.8], [-330, -235, 21, 6.6], [-372, -120, 26, 6.6], [-320, -18, 24, 6.4], [-215, 18, 19, 6.4],
