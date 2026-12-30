@@ -13,7 +13,8 @@ export class CameraRig {
   constructor(private track: Track) {}
   reset() { this.init = false; this.shot = -1; }
   next() { this.mode = CAMERAS[(CAMERAS.indexOf(this.mode) + 1) % CAMERAS.length]; this.reset(); return this.mode; }
-  update(c: CarView, dt: number, idle = false) {
+  /** `others`: carros de que a câmera de trás precisa desviar por cima. */
+  update(c: CarView, dt: number, idle = false, others?: Iterable<CarView>) {
     const cam = this.cam, fx = 2 * (c.qx * c.qz + c.qy * c.qw), fz = 1 - 2 * (c.qx ** 2 + c.qy ** 2), v = c.speed, h = Math.max(dt, 1e-4); this.cutFlag = false;
     // impacto: diferença brusca de velocidade
     const jolt = Math.hypot(c.vx - this.pv.x, c.vy - this.pv.y, c.vz - this.pv.z); this.pv.set(c.vx, c.vy, c.vz); if (jolt > 1.6 && this.init) this.sh = Math.min(1, this.sh + jolt * 0.09); this.sh *= Math.exp(-dt * 5);
@@ -28,7 +29,7 @@ export class CameraRig {
     if (this.mode === 'cinematica') { this.cinematic(c, dt, v); return; }
     if (this.mode === 'lateral') { const k = 1 - Math.exp(-dt * 9); this.yaw = this.init ? this.yaw + Math.atan2(Math.sin(face - this.yaw), Math.cos(face - this.yaw)) * k : face; const a = this.yaw + Math.PI / 2, r = 4.7; this.pos.set(c.x + Math.sin(a) * r + fx * 0.6, 0, c.z + Math.cos(a) * r + fz * 0.6); const y = Math.max(this.track.heightAt(this.pos.x, this.pos.z) + 0.45, c.y + 1.0); this.y = this.init ? this.y + (y - this.y) * k : y; this.pos.y = this.y; this.look.set(c.x + fx * 0.7, c.y + 0.75, c.z + fz * 0.7); fov = 52; this.init = true; this.put(fov, sx, sy, h); return; }
     const far = this.mode === 'distante', R = (far ? 7.9 : 5.15) + Math.min(1.1, v * 0.022), H = far ? 2.7 : 1.72, k = 1 - Math.exp(-dt * (4.2 + v * 0.10)); this.yaw = this.init ? this.yaw + Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)) * k : want; const a = this.yaw + (this.lookBack ? Math.PI : 0);
-    this.pos.set(c.x - Math.sin(a) * R, 0, c.z - Math.cos(a) * R); const y = Math.max(c.y + H, this.track.heightAt(this.pos.x, this.pos.z) + 0.75), ky = 1 - Math.exp(-dt * 7.5); this.y = this.init ? this.y + (y - this.y) * ky : y; this.pos.y = this.y; this.look.set(c.x + Math.sin(a) * 3.2, c.y + (far ? 1.0 : 1.08), c.z + Math.cos(a) * 3.2); fov = this.fovUser + Math.min(15, v * 0.33); this.init = true; this.put(fov, sx, sy, h);
+    this.pos.set(c.x - Math.sin(a) * R, 0, c.z - Math.cos(a) * R); let y = Math.max(c.y + H, this.track.heightAt(this.pos.x, this.pos.z) + 0.75); if (others) for (const o of others) if (o !== c) { const near = Math.hypot(o.x - this.pos.x, o.z - this.pos.z); if (near < 4.6) y = Math.max(y, o.y + H + 1.35 * Math.min(1, (4.6 - near) / 1.6)); } const ky = 1 - Math.exp(-dt * 7.5); this.y = this.init ? this.y + (y - this.y) * ky : y; this.pos.y = this.y; this.look.set(c.x + Math.sin(a) * 3.2, c.y + (far ? 1.0 : 1.08), c.z + Math.cos(a) * 3.2); fov = this.fovUser + Math.min(15, v * 0.33); this.init = true; this.put(fov, sx, sy, h);
   }
   /** Câmeras à beira da pista, escolhidas à frente do carro. */
   private cinematic(c: CarView, dt: number, v: number) {

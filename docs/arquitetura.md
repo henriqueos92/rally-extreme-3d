@@ -16,6 +16,9 @@ tests/    unit, multiplayer (servidor real), performance (carga)
 - **Servidor autoritativo.** O cliente envia só pedais e direção. O servidor consome no máximo uma entrada por tick, então acelerar o relógio não dá velocidade. Checkpoints só valem em ordem.
 - **Predição e reconciliação.** O próprio carro responde na hora; ao chegar o estado do servidor, as entradas pendentes são reaplicadas e o erro é diluído na imagem.
 - **Carros dos outros.** Longe, interpolação no passado. Perto (menos de 55 m), projeção para o presente, para o contato ser justo.
+- **Contato entre carros.** Além da colisão rígida do Rapier, `shared/contact.ts` aplica uma força que cresce com o quanto as latarias se apertam e amortece a separação, com atrito lateral. O amassado, os riscos e as faíscas são só visuais, calculados em cada tela.
+- **Cenários.** Cada pista tem um tema que troca pisos, cores, vegetação e clima. As cinco faixas de piso são as mesmas no protocolo; muda o que cada uma significa. Prédios e monumentos são sólidos na simulação.
+- **Pistas prontas no servidor.** O build grava as pistas em `server/dist/tracks`, e o servidor só as lê. Sem os arquivos, ele gera na hora.
 - **Banda.** 28 bytes por carro. Carros a menos de 160 m vão em todo envio; os demais, um a cada quatro.
 - **WebSocket sobre TCP.** Escolhido pela compatibilidade. Custo: uma perda de pacote segura os seguintes por cerca de 200 ms.
 - **Recursos por código.** Modelos, texturas e sons são gerados na carga. Por isso não há etapa de compressão de texturas (KTX2/Basis): não há imagem para baixar.

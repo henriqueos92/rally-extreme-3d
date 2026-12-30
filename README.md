@@ -1,6 +1,6 @@
 # Rally Extreme 3D
 
-Rali na neve de Uno com escada no teto, no navegador. Sozinho, contra a IA, contra o relógio ou com até 30 pilotos por sala.
+Rali de Uno com escada no teto, no navegador: neve, Paris, Roma e deserto. Sozinho, contra a IA, contra o relógio ou com até 30 pilotos por sala.
 
 ## Rodar no computador
 
@@ -27,6 +27,21 @@ Rode os dois últimos em terminais separados. O jogo abre em `http://localhost:5
 | Pausa | Esc | Start |
 
 As teclas podem ser trocadas em Configurações.
+
+## Pistas
+
+| Pista | O que tem |
+| --- | --- |
+| Serra Branca, Vale do Gelo | Neve, floresta e lago congelado |
+| Paris | Champs-Élysées, Arco do Triunfo, Louvre, Sainte-Chapelle, ponte Alexandre III e Torre Eiffel |
+| Roma | Coliseu, aqueduto, Fontana di Trevi, São Pedro, Capela Sistina e Castelo de Santo Ângelo |
+| Deserto das Maravilhas | Pirâmides, Esfinge, Mão do Deserto, moais enterrados, cânion e Petra |
+
+São cenários inspirados nos lugares, feitos por código, sem escala nem posição reais.
+
+## Entrar e sair de uma corrida
+
+Quem sai no meio aparece como "Abandonou". Se voltar, assiste aos outros e pode trocar de carro e de câmera. A prova termina quando todos chegam, ou 90 segundos depois do primeiro. O anfitrião pode recomeçar ou encerrar a qualquer momento pelo menu (Esc).
 
 ## Comandos
 

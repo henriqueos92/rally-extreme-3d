@@ -18,7 +18,7 @@ Para pôr robôs numa sala aberta: `npx tsx scripts/bots.ts CODIGO 5`.
 
 ## Testes automáticos
 
-46 de 46 passam. Cobrem física, superfícies, pista, corrida, IA, protocolo, validação de entradas, controle de qualidade e salas: criação, código, anfitrião, largada sincronizada, queda com volta à mesma vaga, pacote inválido, 30 aceitos e o 31º recusado.
+81 de 81 passam (72 de unidade e 9 com servidor real). Cobrem física, superfícies, pista, corrida, IA, protocolo, validação de entradas, controle de qualidade e salas: criação, código, anfitrião, largada sincronizada, queda com volta à mesma vaga, pacote inválido, 30 aceitos e o 31º recusado.
 
 ## Carga do multiplayer
 
@@ -32,6 +32,7 @@ Servidor e pilotos no mesmo computador, com rede simulada. Os pilotos são guiad
 | 20 | 40 / 10 / 0,5% | 60 Hz | 1,50 | 13% | 122 MB | 251 KB/s | 8 cm | 14 ms |
 | 30 | sem atraso | 60 Hz | 1,34 | 13% | 137 MB | 541 KB/s | 5 cm | 19 ms |
 | 30 | 100 / 25 / 2% | 60 Hz | 1,85 | 18% | 135 MB | 540 KB/s | 17 cm | 11 ms |
+| 30, em Paris | 100 / 25 / 2% | 60 Hz | 0,97 | 12% | 123 MB | 541 KB/s | 22 cm | 9 ms |
 
 CPU é a fração de um núcleo. Cada piloto recebe cerca de 18 KB/s com 30 na pista. Nas duas rodadas de 30, todos ficaram conectados, todos viram todos e nenhum tick estourou o tempo.
 
@@ -54,6 +55,7 @@ Isso revelou um defeito real, já corrigido: um cliente lento refazia a prediç�
 | --- | --- |
 | 30 carros, 1280×720, qualidade média, máquina fria | 60 FPS (16,7 ms; P95 17,9 ms), sem corte automático |
 | 30 carros, 1426×1239, máquina quente | cerca de 30 a 36 FPS, já no corte máximo |
+| 6 carros, 1024×768, qualidade média, logo após a largada | Serra Branca 9,8 ms, Paris 9,0 ms, deserto 8,7 ms por quadro |
 | 6 carros, 1280×720 | baixa 8,7 ms, média 10,8 ms, alta 16,9 ms por quadro |
 
 A segunda linha foi medida antes de limitar o número de carros com modelo detalhado, e não foi repetida. O ganho desse limite não foi isolado.

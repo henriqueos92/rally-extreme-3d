@@ -150,7 +150,7 @@ export class Game {
     for (const e of s.events.splice(0)) this.onEvent(e); if (!w || this.loading || this.session !== s) return;
     let cars = s.cars; const sdt = this.paused ? 0 : dt; if (s.phase === 'racing' && !this.paused) this.rec.record(s.cars, dt);
     if (this.rp) { const r = this.rp; r.t += dt; if (r.t >= this.rec.duration) { r.t = 0; this.rig.reset(); } this.rec.sample(r.t, r.cars, dt, s.track); cars = r.cars; this.hud.replayBar.value = String((r.t / Math.max(0.1, this.rec.duration)) * 1000); }
-    const focus = this.focusId(), me = cars.get(focus); if (!me) return; const idle = this.mode === 'menu' || this.mode === 'lobby', cam = this.rig.cam; this.rig.lookBack = this.input.lookBack; this.rig.update(me, dt, idle); this.shift(idle); if (this.rig.cutFlag) w.post.cut();
+    const focus = this.focusId(), me = cars.get(focus); if (!me) return; const idle = this.mode === 'menu' || this.mode === 'lobby', cam = this.rig.cam; this.rig.lookBack = this.input.lookBack; this.rig.update(me, dt, idle, cars.values()); this.shift(idle); if (this.rig.cutFlag) w.post.cut();
     this.renderer.info.reset(); w.render(cars, focus, cam, this.rig.vel, dt, sdt); this.cost += (performance.now() - t0 - this.cost) * 0.05;
     this.audio.scrape(w.scrape.slide, w.scrape.dist);
     if (this.mode === 'race' || this.mode === 'watch') {

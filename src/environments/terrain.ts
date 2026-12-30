@@ -83,7 +83,7 @@ export class Terrain {
         vec2 unp(vec4 t){ return t.xy*2.0-1.0; }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
         // blocos em fiada: xy = inclinação da borda, z = junta (0) a face (1), w = sorteio do bloco
-        vec4 blocks(vec2 p, vec2 size, float joint, float dist){ vec2 q = p/size; float row = floor(q.y); q.x += 0.5*mod(row,2.0); vec2 id = vec2(floor(q.x), row), f = fract(q)-0.5, e = 0.5-abs(f); float px = max(joint, dist*0.0016); vec2 k = smoothstep(vec2(0.0), px/size + 0.0001, e); float fade = 1.0-smoothstep(size.y*70.0, size.y*260.0, dist); return vec4(sign(f)*(1.0-smoothstep(vec2(0.0), 3.0*joint/size, e))*fade, mix(0.86, k.x*k.y, fade), mix(0.5, h2(id), fade)); }`)
+        vec4 blocks(vec2 p, vec2 size, float joint, float dist){ vec2 q = p/size; float row = floor(q.y); q.x += 0.5*mod(row,2.0); vec2 id = vec2(floor(q.x), row), f = fract(q)-0.5, e = 0.5-abs(f); float px = max(joint, dist*0.0016); vec2 k = smoothstep(vec2(0.0), px/size + 0.0001, e); float fade = 1.0-smoothstep(size.y*28.0, size.y*105.0, dist); return vec4(sign(f)*(1.0-smoothstep(vec2(0.0), 3.0*joint/size, e))*fade, mix(0.86, k.x*k.y, fade), mix(0.5, h2(id), fade)); }`)
         .replace('#include <map_fragment>', `
         { vec2 guv = ((vWP.xz + ${HALF.toFixed(1)}) / ${CELL.toFixed(4)} + 0.5) / ${V.toFixed(1)}; gDist = length(vViewPosition);
           vec3 nG = normalize(cross(dFdx(vWP), dFdy(vWP))); if (nG.y < 0.0) nG = -nG;

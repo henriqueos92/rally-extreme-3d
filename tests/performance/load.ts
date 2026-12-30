@@ -17,6 +17,7 @@ import { LinkSim, type LinkConditions } from '../../src/multiplayer/linkSim';
 import { NetworkManager } from '../../src/multiplayer/networkManager';
 import { NetSession } from '../../src/multiplayer/netSession';
 
+const TRACK_ID = process.env.TRACK ?? 'serra-branca';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pct = (a: number[], p: number) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0; };
 
@@ -41,7 +42,7 @@ class LightClient {
 if (process.argv[2] === 'worker') {
   process.on('disconnect', () => process.exit(0)); // sem órfãos se o teste for interrompido
   const [, , , port, code, count, base, secs, lat, jit, loss] = process.argv; await RAPIER.init();
-  const track = new Track(getTrackDef('serra-branca')), line = new RacingLine(track), net = new NetworkManager(`ws://127.0.0.1:${port}`);
+  const track = new Track(getTrackDef(TRACK_ID)), line = new RacingLine(track), net = new NetworkManager(`ws://127.0.0.1:${port}`);
   const link = Number(lat) || Number(jit) || Number(loss) ? { latency: Number(lat), jitter: Number(jit), loss: Number(loss) / 100 } : null, cl: any[] = [], lt: LightClient[] = [], FULL = Number(process.env.FULL ?? 2);
   for (let i = 0; i < Number(count); i++) {
     const k = Number(base) + i, room = await net.join(code, { name: `Bot ${k}`, vehicle: ['uno-mille', 'uno-4x4', 'uno-traseira'][k % 3], color: k % 8 });
@@ -73,7 +74,7 @@ if (process.argv[2] === 'worker') {
   const srv = spawn(process.execPath, ['--import', 'tsx', 'server/src/index.ts'], { cwd: root, env: { ...process.env, PORT: String(port), METRICS: '1', TSX_TSCONFIG_PATH: 'server/tsconfig.json' }, stdio: ['ignore', 'pipe', 'inherit'] });
   for (const e of ['exit', 'SIGINT', 'SIGTERM'] as const) process.on(e, () => { srv.kill(); if (e !== 'exit') process.exit(1); });
   await new Promise<void>((r) => srv.stdout.on('data', (d) => String(d).includes('porta') && r()));
-  const net = new NetworkManager(`ws://127.0.0.1:${port}`), host = await net.create({ name: 'Host', vehicle: 'uno-mille', color: 0, private: true, track: 'serra-branca', laps: 1, weather: 'limpo' });
+  const net = new NetworkManager(`ws://127.0.0.1:${port}`), host = await net.create({ name: 'Host', vehicle: 'uno-mille', color: 0, private: true, track: TRACK_ID, laps: 1, weather: 'limpo' });
   // o anfitrião ocupa a 1ª vaga e apenas observa
   for (const t of ['welcome', 'info', 'race', 2, 4]) host.onMessage(t as any, () => {});
   const W = Math.min(3, N - 1), per = Array.from({ length: W }, (_, i) => Math.floor((N - 1) / W) + (i < (N - 1) % W ? 1 : 0)); let base = 1; const res: any[] = [], ready: Promise<void>[] = [], fin: Promise<void>[] = [];
