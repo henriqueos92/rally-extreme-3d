@@ -9,6 +9,10 @@ export const COUNTDOWN_SECONDS = 5;
 export const FINISH_GRACE_SECONDS = 90;
 /** Com a prova encerrada, a sala reabre sozinha depois deste tempo. */
 export const REOPEN_SECONDS = 60;
-export const PROTOCOL_VERSION = 2;
+/** Limite total de uma prova: ninguém segura a sala para sempre. */
+export const raceLimit = (laps: number) => 300 + 300 * laps;
+/** Quem caiu para de atrapalhar depois de GHOST e sai da pista depois de ABANDON segundos. */
+export const DROP_GHOST_SECONDS = 2, ABANDON_SECONDS = 12;
+export const PROTOCOL_VERSION = 3;
 export const CHECKPOINTS = 12;
 export const POINTS = [25, 20, 16, 13, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];

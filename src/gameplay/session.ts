@@ -1,4 +1,5 @@
 import type { Phase, RaceEvent } from '../../shared/race';
+import type { Stage } from '../../shared/lifecycle';
 import { RaceSim } from '../../shared/race';
 import { DT, TICK_RATE } from '../../shared/config';
 import type { Difficulty } from '../../shared/ai';
@@ -8,7 +9,7 @@ import { getVehicleSpec, neutralInput, type CarInput, type Rapier, type Vehicle,
 /** Visão de um carro para renderização, áudio e HUD: independe da origem (local ou rede). */
 export class CarView {
   x = 0; y = 0; z = 0; qx = 0; qy = 0; qz = 0; qw = 1; vx = 0; vy = 0; vz = 0;
-  steer = 0; rpm = 900; gear = 1; slip = 0; braking = false; throttle = false; grounded = true; ghost = false; connected = true;
+  steer = 0; rpm = 900; gear = 1; slip = 0; braking = false; throttle = false; grounded = true; ghost = false; connected = true; /** Sem conexão há tempo demais: o carro foi recolhido da pista. */ parked = false;
   comp = [0.07, 0.07, 0.07, 0.07]; spin = [0, 0, 0, 0]; omega = [0, 0, 0, 0];
   /** Por roda: em contato, superfície dominante, velocidade de escorregamento. */
   contact = [false, false, false, false]; surface = [0, 0, 0, 0]; wslip = [0, 0, 0, 0];
@@ -28,6 +29,8 @@ export interface RaceSession {
   focus: number;
   /** Quem abandonou, para a classificação. */
   absent: Absent[];
+  /** Estado da sala no servidor; vazio na corrida individual. */
+  stage: Stage | '';
   /** Segundos restantes para chegar ou para a sala reabrir; 0 quando não se aplica. */
   left: number;
   cars: Map<number, CarView>; phase: Phase; countdown: number; raceTime: number;
@@ -84,7 +87,7 @@ export function copyVehicle(c: CarView, v: Vehicle, dt: number) {
 
 /** Corrida individual: a mesma RaceSim do servidor, executada no navegador. */
 export class LocalSession implements RaceSession {
-  readonly online = false; readonly spectator = false; focus = -1; absent: Absent[] = []; cars = new Map<number, CarView>(); localId = 0; events: RaceEvent[] = [];
+  readonly online = false; readonly stage = '' as const; readonly spectator = false; focus = -1; absent: Absent[] = []; cars = new Map<number, CarView>(); localId = 0; events: RaceEvent[] = [];
   sim: RaceSim; laps: number; private acc = 0; private lerp = new Map<number, PoseLerp>();
   constructor(R: Rapier, public track: Track, public weather: string, o: { name: string; vehicle: string; color: number; laps: number; bots: number; difficulty: Difficulty; autopilot?: boolean }) {
     this.sim = new RaceSim(R, track, o.laps); this.laps = o.laps;

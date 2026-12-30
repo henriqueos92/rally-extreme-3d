@@ -69,3 +69,6 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .h-watch > div { min-width: 190px; text-align: center; line-height: 1.1; } .h-watch span { display: block; font-size: 16.5px; } .h-watch b { font: italic 800 28px/1.1 'Barlow Condensed', sans-serif; } .h-watch { justify-content: center; flex-wrap: wrap; }
 .watching .h-prog { display: none; } .watching .h-speed { bottom: 104px; }
 .stack { display: grid; gap: 18px; }
+
+.h-menu { left: 24px; bottom: 22px; width: 52px; height: 52px; font-size: 26px; background: rgb(12 20 34 / .5); pointer-events: auto; } .h-menu:hover { background: rgb(12 20 34 / .8); } .h-menu ~ .h-fps, .h-fps { left: 92px; } .watching .h-menu { bottom: 104px; } .touch:not([hidden]) ~ .h-menu { bottom: auto; top: 118px; }
+.winner { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; padding: 12px 18px 14px; background: var(--yellow); color: var(--ink); } .winner b { font: italic 800 36px/1 'Barlow Condensed', sans-serif; } .winner span { font-weight: 700; font-size: 21px; } tr.win td { font-weight: 700; } tr.dnf td { color: var(--mist); }

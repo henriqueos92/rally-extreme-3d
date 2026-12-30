@@ -1,3 +1,4 @@
+import type { Stage } from '../../shared/lifecycle';
 import type { Room } from '@colyseus/sdk';
 import { COUNTDOWN_SECONDS, DT, TICK_RATE } from '../../shared/config';
 import { decodeSnapshot, encodeInputs, MSG, quantizeInput } from '../../shared/protocol';
@@ -9,11 +10,11 @@ import { RemoteTrack, type Pose } from './interpolation';
 import { LinkSim, type LinkConditions } from './linkSim';
 import { Predictor } from './reconciliation';
 
-export type NetInfo = { k: 'join' | 'leave' | 'drop' | 'back' | 'end' | 'again'; name: string };
+export type NetInfo = { k: 'join' | 'leave' | 'drop' | 'back' | 'end' | 'again' | 'host'; name: string };
 
 /** Sessão online: prediz o próprio carro, interpola os demais e segue a autoridade do servidor. */
 export class NetSession implements RaceSession {
-  readonly online = true; spectator = false; focus = -1; absent: Absent[] = []; left = 0; cars = new Map<number, CarView>(); localId = -1; events: RaceEvent[] = [];
+  readonly online = true; spectator = false; focus = -1; absent: Absent[] = []; left = 0; stage: Stage | '' = 'WAITING'; cars = new Map<number, CarView>(); localId = -1; events: RaceEvent[] = [];
   phase: Phase = 'grid'; laps = 2; weather = 'limpo'; rtt = 0; connected = true; lastSnapshot = performance.now();
   pred!: Predictor; remotes = new Map<number, RemoteTrack>(); bytesIn = 0; bytesOut = 0; buffered = 0;
   onInfo?: (i: NetInfo) => void; onStatus?: (s: 'online' | 'reconectando' | 'desconectado', code?: number) => void; onLobby?: () => void; onTrack?: (t: Track) => void;
@@ -21,8 +22,10 @@ export class NetSession implements RaceSession {
   private offset = 0; private haveOffset = false; private srvTick = 0; private phaseTick = 0; private inL: LinkSim; private outL: LinkSim; private pingT = 0; private pings = new Map<number, number>(); private pingId = 0;
   private scale = 1; private neigh = new Map<number, Pose>(); private closed = false; private done = false;
 
+  /** Credencial para retomar a vaga depois de recarregar a página. */
+  get token() { return this.room.reconnectionToken; }
   constructor(R: Rapier, public track: Track, public room: Room<any, any>, link: LinkConditions | null = null, private resolve?: (id: string) => Track) {
-    this.R = R; this.inL = new LinkSim(link); this.outL = new LinkSim(link);
+    this.R = R; const rc = room.reconnection; if (rc) { rc.minUptime = 800; rc.maxRetries = 18; } this.inL = new LinkSim(link); this.outL = new LinkSim(link);
     room.onMessage('welcome', (m: { id: number; tick: number; resumed?: boolean }) => this.welcome(m));
     room.onMessage('info', (m: NetInfo) => this.onInfo?.(m));
     room.onMessage('race', (e: RaceEvent) => this.events.push(e));
@@ -41,7 +44,7 @@ export class NetSession implements RaceSession {
   }
   private onState(s: any) {
     if (this.closed) return;
-    this.laps = s.laps; this.weather = s.weather; this.left = s.left ?? 0;
+    this.laps = s.laps; this.weather = s.weather; this.left = s.left ?? 0; this.stage = s.stage;
     if (this.resolve && s.track && s.track !== this.track.def.id) this.setTrack(this.resolve(s.track));
     if (s.phase !== this.phase) { this.phase = s.phase; this.events.push({ type: 'phase', phase: s.phase }); }
     this.phaseTick = s.phaseTick; const seen = new Set<number>(); this.absent = []; this.spectator = !!s.players?.get(this.room.sessionId)?.spectator;
@@ -50,8 +53,8 @@ export class NetSession implements RaceSession {
       if (p.spectator) return;
       seen.add(p.id); let c = this.cars.get(p.id);
       if (!c || c.spec.id !== p.vehicle) { const n = new CarView(p.id, p.name, p.color, getVehicleSpec(p.vehicle)); if (c) Object.assign(n, { ...c, spec: n.spec }); else { const q = this.track.gridSlot(p.id); n.x = q.x; n.y = q.y; n.z = q.z; } this.cars.set(p.id, n); c = n; }
-      c.name = p.name; c.color = p.color; c.connected = p.connected; c.lap = p.lap; c.cp = p.cp; c.rank = p.rank; c.finish = p.finish; c.best = p.best; c.points = p.points;
-      if (p.id === this.localId) this.done = p.finish >= 0;
+      c.name = p.name; c.color = p.color; c.connected = p.connected; c.parked = p.parked; if (c.parked) this.remotes.delete(p.id); c.lap = p.lap; c.cp = p.cp; c.rank = p.rank; c.finish = p.finish; c.best = p.best; c.points = p.points;
+      if (p.id === this.localId) { this.done = p.finish >= 0 || s.phase === 'finished'; this.lapStart = p.lapStart; }
     });
     for (const id of this.cars.keys()) if (!seen.has(id)) { this.cars.delete(id); this.remotes.delete(id); }
     this.ensurePredictor(); this.onLobby?.();
@@ -84,6 +87,8 @@ export class NetSession implements RaceSession {
       r.push(s.tick, c, this.shown.get(c.id) ?? s.tick - r.delayTicks());
     }
   }
+  /** Início da volta atual, em ticks de prova. */
+  lapStart = 0;
   private latest: { ack: number; self: Float32Array } | null = null;
   private shown = new Map<number, number>();
   /** Tick do servidor correspondente ao carro previsto localmente. */
@@ -147,6 +152,8 @@ export class NetSession implements RaceSession {
     const tr = this.track; for (const c of this.cars.values()) { const i = tr.nearest(c.x, c.z), r = (i - tr.startIndex + tr.n) % tr.n; c.progress = c.lap === 0 ? 0 : (c.lap - 1) * tr.n + r; }
     if (!me) return; const i = tr.nearest(me.x, me.z); me.wrongWay = me.vx * tr.tx[i] + me.vz * tr.tz[i] < -5;
   }
+  /** Fecha a página sem abandonar: o servidor trata como queda e guarda a vaga. */
+  detach() { this.closed = true; }
   dispose() { if (this.closed) return; this.closed = true; this.pred?.dispose(); void this.room.leave(true); }
 }
 void neutralInput;

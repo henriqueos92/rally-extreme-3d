@@ -19,9 +19,15 @@ export class PlayerState extends Schema {
   @type('boolean') spectator = false;
   /** Saiu durante a prova: fica só na classificação. */
   @type('boolean') gone = false;
+  /** Sem conexão há algum tempo: o carro foi recolhido, mas a vaga continua guardada. */
+  @type('boolean') parked = false;
+  /** Tick de prova em que a volta atual começou: quem reconecta retoma o cronômetro certo. */
+  @type('int32') lapStart = 0;
 }
 export class RaceState extends Schema {
   @type('string') phase = 'grid';
+  /** Estado da sala (shared/lifecycle.ts); `phase` é a fase da simulação. */
+  @type('string') stage = 'WAITING';
   @type('string') track = 'serra-branca';
   @type('string') weather = 'limpo';
   @type('uint8') laps = 2;
@@ -31,6 +37,6 @@ export class RaceState extends Schema {
   @type('uint32') tick = 0;
   @type('uint16') race = 0;
   /** Segundos que restam: para chegar (em prova) ou para a sala reabrir (encerrada). */
-  @type('uint8') left = 0;
+  @type('uint16') left = 0;
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
 }
