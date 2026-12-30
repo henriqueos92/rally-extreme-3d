@@ -24,11 +24,19 @@ export const ART: Record<Theme, ThemeArt> = {
   deserto: {
     steps: ['Aquecendo a areia', 'Subindo o sol do meio-dia', 'Soprando as dunas', 'Plantando tamareiras', 'Esculpindo os monumentos'], weather: { limpo: 'Céu limpo', nublado: 'Céu velado', nevasca: 'Tempestade de areia', entardecer: 'Entardecer' },
     puff: [0.62, 0.45, 0.28], dust: [0.52, 0.37, 0.23], grime: [0.44, 0.31, 0.19], cap: [0.60, 0.43, 0.25], capAmount: 0.75, rock: [[0.17, 0.095, 0.055], [0.46, 0.29, 0.17]], fall: 'areia', look: {
-      limpo: { sun: [1, 0.91, 0.76], sunI: 5.4, elev: 38, zenith: [0.10, 0.24, 0.52], horizon: [0.66, 0.66, 0.64], cover: 0.14, fog: [0.66, 0.60, 0.52], fogD: 0.0010, snow: 0, exposure: 0.62, temp: 0.05, env: 1.05, vol: 0.2, ground: [1.0, 0.76, 0.50] },
-      nublado: { zenith: [0.40, 0.42, 0.44], horizon: [0.66, 0.62, 0.55], fog: [0.62, 0.56, 0.47], fogD: 0.0019, sunI: 2.2, snow: 0.12, exposure: 0.76, temp: 0.03, ground: [1.0, 0.78, 0.54] },
+      limpo: { sun: [1, 0.91, 0.76], sunI: 5.4, elev: 38, zenith: [0.045, 0.155, 0.46], horizon: [0.46, 0.60, 0.76], cover: 0.36, fog: [0.62, 0.58, 0.52], fogD: 0.00048, snow: 0, heat: 1, exposure: 0.80, temp: 0.06, contrast: 1.14, sat: 1.18, env: 1.05, vol: 0.2, ground: [1.0, 0.76, 0.50] },
+      nublado: { zenith: [0.40, 0.42, 0.44], horizon: [0.66, 0.62, 0.55], fog: [0.62, 0.56, 0.47], fogD: 0.0019, sunI: 2.2, heat: 0.45, snow: 0.12, exposure: 0.76, temp: 0.03, ground: [1.0, 0.78, 0.54] },
       nevasca: { sun: [1, 0.72, 0.42], sunI: 1.1, zenith: [0.46, 0.34, 0.21], horizon: [0.60, 0.43, 0.26], fog: [0.60, 0.42, 0.25], fogD: 0.0095, snow: 0.8, wind: 13, exposure: 0.84, temp: 0.04, sat: 0.95, ground: [1, 0.72, 0.44] },
       entardecer: { elev: 11, zenith: [0.07, 0.10, 0.26], horizon: [0.80, 0.42, 0.24], fog: [0.52, 0.33, 0.27], cover: 0.35, fogD: 0.0012, snow: 0, exposure: 0.88, ground: [1, 0.70, 0.46] },
     },
   },
 };
-export const themeLook = (t: Theme, weather: string): WeatherLook => { const k = weather in WEATHER ? weather : 'limpo'; return { ...WEATHER[k], ...ART[t].look[k] }; };
+/** Luz própria de cada cidade sobre o tempo escolhido: fim de tarde alaranjado em Paris, hora dourada em Roma. */
+const LOCAL: Record<string, Record<string, Partial<WeatherLook>>> = {
+  paris: {
+    limpo: { sun: [1, 0.74, 0.47], sunI: 5.0, elev: 19, zenith: [0.15, 0.23, 0.42], horizon: [0.95, 0.56, 0.30], cover: 0.08, fog: [0.66, 0.42, 0.27], fogD: 0.00046, exposure: 0.86, temp: 0.06, contrast: 1.11, sat: 1.20, env: 1.65, vol: 0.14, ground: [1, 0.86, 0.68] },
+    entardecer: { sun: [1, 0.52, 0.22], sunI: 4.2, elev: 9, zenith: [0.22, 0.20, 0.30], horizon: [1.05, 0.52, 0.24], cover: 0.30, fog: [0.62, 0.32, 0.18], fogD: 0.0006, vol: 0.22, exposure: 0.88, temp: 0.08, contrast: 1.18, sat: 1.28, env: 1.35 },
+  },
+  roma: { limpo: { sun: [1, 0.80, 0.52], sunI: 5.6, elev: 25, zenith: [0.055, 0.19, 0.47], horizon: [0.52, 0.66, 0.80], cover: 0.20, fog: [0.62, 0.58, 0.52], fogD: 0.00058, exposure: 0.76, temp: 0.07, contrast: 1.14, sat: 1.12, env: 1.4, vol: 0.12, ground: [1, 0.86, 0.66] } },
+};
+export const themeLook = (t: Theme, weather: string, track = ''): WeatherLook => { const k = weather in WEATHER ? weather : 'limpo'; return { ...WEATHER[k], ...ART[t].look[k], ...LOCAL[track]?.[k] }; };

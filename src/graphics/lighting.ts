@@ -8,6 +8,8 @@ export interface WeatherLook {
   temp: number; contrast: number; sat: number; lights: boolean; env: number;
   /** Piso molhado (0 a 1) e cor da luz que volta do chão. */
   wet?: number; ground?: [number, number, number];
+  /** Tremor do ar quente junto ao chão (0 a 1). */
+  heat?: number;
 }
 export const WEATHER: Record<string, WeatherLook> = {
   limpo: { sun: [1, 0.86, 0.68], sunI: 5.2, elev: 21, zenith: [0.075, 0.19, 0.46], horizon: [0.50, 0.66, 0.86], cover: 0.38, fog: [0.50, 0.62, 0.78], fogD: 0.00075, snow: 0.05, wind: 1.5, exposure: 0.66, vol: 0.55, temp: 0.03, contrast: 1.08, sat: 1.08, lights: false, env: 1.12 },
@@ -26,7 +28,7 @@ export function installFog() {
   C.fog_vertex = `#ifdef USE_FOG\n vFogDepth = length(mvPosition.xyz); vFogDir = (vec4(mvPosition.xyz,0.0) * viewMatrix).xyz;\n#endif`;
   C.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogDir;\n #ifdef FOG_EXP2\n uniform float fogDensity;\n #else\n uniform float fogNear; uniform float fogFar;\n #endif\n#endif`;
   C.fog_fragment = `#ifdef USE_FOG
-  { float fd = fogDensity * vFogDepth; float hz = exp(-max(0.0, vFogDir.y) * 0.004);
+  { float fd = fogDensity * length(vFogDir); float hz = exp(-max(0.0, vFogDir.y) * 0.004);
     float f = (1.0 - exp(-fd - fd*fd)) * mix(0.55, 1.0, hz);
     vec3 dn = normalize(vFogDir); float g = pow(max(0.0, dot(normalize(vec3(dn.x, dn.y*0.6, dn.z)), vec3(${sx}, 0.18, ${sz}))), 7.0) * clamp((fogColor.b - fogColor.r) * 3.4, 0.0, 1.0);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * (1.0 + g * vec3(1.9, 1.05, 0.42)), f); }

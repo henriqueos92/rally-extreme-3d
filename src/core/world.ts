@@ -26,7 +26,7 @@ export class World {
   private refl: THREE.WebGLRenderTarget | null = null; private vcam = new THREE.PerspectiveCamera(); private hv: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private hd = new THREE.Vector3(); private lastV = new Map<number, THREE.Vector3>(); private lastP = new Map<number, THREE.Vector3>(); impact: ((c: CarView, power: number) => void) | null = null; crash: ((x: number, z: number, power: number) => void) | null = null; /** Raspão mais forte perto da câmera neste quadro. */ scrape = { slide: 0, dist: 99 }; readonly contacts = new Contacts(); reflecting = false;
   private constructor(private r: THREE.WebGLRenderer, public track: Track, public q: Quality) {}
   static async create(r: THREE.WebGLRenderer, track: Track, weather: string, q: Quality, progress: (p: number, t: string) => void) {
-    installFog(); const w = new World(r, track, q), art = ART[track.theme], look = themeLook(track.theme, weather), step = async (p: number, t: string) => { progress(p, t); await new Promise((f) => setTimeout(f, 16)); };
+    installFog(); const w = new World(r, track, q), art = ART[track.theme], look = themeLook(track.theme, weather, track.def.id), step = async (p: number, t: string) => { progress(p, t); await new Promise((f) => setTimeout(f, 16)); };
     await step(0.05, art.steps[0]); noise ??= makeNoise();
     await step(0.18, art.steps[1]); w.light = new Lighting(r, w.scene, look); w.tires = new TireTracks(q.tire);
     await step(0.28, art.steps[2]); w.terrain = new Terrain(track, noise, w.light.look, w.light.sunDir, w.tires, q.terrain); w.scene.add(w.terrain.group);

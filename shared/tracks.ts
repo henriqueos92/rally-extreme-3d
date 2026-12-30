@@ -16,9 +16,13 @@ export interface TrackDef {
   theme?: Theme; city?: City;
   /** Rio: eixo, meia largura e nível da água. A pista vira ponte onde o cruza. */
   river?: { points: [number, number][]; half: number; level: number; bridges: ('alexandre' | 'iena' | 'santangelo')[] };
+  /** Mar a leste: linha da costa em x, trecho em z e nível da água. */
+  sea?: { x: number; z0: number; z1: number; level: number };
   landmarks?: LandmarkDef[];
   /** Trechos entre paredões: início, fim, altura (m). */
   canyons?: [number, number, number][];
+  /** Jardins formais, com gramados entre alamedas: centro e meias medidas. */
+  lawns?: [number, number, number, number][];
   /** Trechos sem prédios na beira da rua, para abrir a vista. */
   open?: [number, number][];
   /** Posição da linha de largada ao longo do ponto de controle 0 (m) */
@@ -74,8 +78,9 @@ export const TRACKS: TrackDef[] = [
     river: { points: [[-640, 30], [-300, 4], [0, -22], [300, 12], [640, 70]], half: 27, level: 13.2, bridges: ['alexandre', 'iena'] },
     landmarks: [
       { type: 'louvre', x: -255, z: 168, yaw: Math.PI }, { type: 'sainte-chapelle', x: -182, z: -112, yaw: Math.PI / 2 }, { type: 'eiffel', x: 287, z: -150, s: 0.7 }, { type: 'arco', at: 0.972, lat: 0, s: 1.3 },
+      { type: 'fonte', x: -20, z: 108 }, { type: 'fonte', x: -128, z: 112 },
     ],
-    open: [[0.18, 0.33], [0.38, 0.44], [0.68, 0.86]],
+    open: [[0.18, 0.33], [0.38, 0.44], [0.68, 0.86]], lawns: [[287, -290, 44, 62], [287, -45, 44, 42]],
     startOffset: 100, defaultLaps: 2,
   },
   {
@@ -92,6 +97,8 @@ export const TRACKS: TrackDef[] = [
     river: { points: [[120, -640], [190, -300], [205, -120], [196, 60], [226, 280], [200, 640]], half: 23, level: 13.2, bridges: ['iena', 'santangelo'] },
     landmarks: [
       { type: 'coliseu', x: -335, z: -62, s: 0.7 }, { type: 'aqueduto', at: 0.405, lat: 0 }, { type: 'trevi', at: 0.575, lat: 34 }, { type: 'sao-pedro', x: 448, z: 40, yaw: -Math.PI / 2 }, { type: 'sistina', x: 432, z: 118, yaw: -Math.PI / 2 }, { type: 'castelo', x: 300, z: 345 },
+      { type: 'basilica', x: -205, z: -98, yaw: Math.PI }, { type: 'arco-roma', x: -238, z: -160, yaw: Math.PI + 0.25 }, { type: 'templo', x: -190, z: -163, yaw: Math.PI - 0.2 }, { type: 'escadaria', at: 0.625, lat: 48 },
+      { type: 'fonte', x: 368, z: 8 }, { type: 'fonte', x: 368, z: 72 }, { type: 'campanario', x: -150, z: -40 }, { type: 'campanario', x: 60, z: -60, s: 1.15 }, { type: 'campanario', x: 150, z: 150 }, { type: 'campanario', x: -190, z: 260, s: 0.9 }, { type: 'campanario', x: 90, z: -330, s: 1.1 },
     ],
     open: [[0.09, 0.30], [0.33, 0.44], [0.70, 0.93]],
     startOffset: 100, defaultLaps: 2,
@@ -99,7 +106,7 @@ export const TRACKS: TrackDef[] = [
   {
     id: 'deserto', name: 'Deserto das Maravilhas', seed: 2560, theme: 'deserto',
     place: 'Egito, Jordânia, Chile e Rapa Nui', difficulty: 'Média', terrain: 'Areia batida, terra e areia fofa',
-    description: 'Pirâmides, a Mão do Deserto, moai enterrados na areia e o cânion que leva a Petra.',
+    description: 'Pirâmides, a Mão do Deserto, o cânion que leva a Petra e os moai de frente para a pista, com o mar atrás.',
     points: [
       [150, -352, 16, 8.4], [30, -356, 16, 8.4], [-90, -350, 16, 8], [-220, -318, 17, 6.8], [-330, -235, 21, 6.6], [-372, -120, 26, 6.6], [-320, -18, 24, 6.4], [-215, 18, 19, 6.4],
       [-110, -28, 17, 6.6], [-10, -62, 17, 6.6], [90, -46, 18, 6.4], [170, 20, 21, 6.2], [205, 110, 26, 6.2], [140, 185, 27, 6.4], [35, 175, 23, 6.4], [-70, 165, 21, 6.4],
@@ -110,9 +117,12 @@ export const TRACKS: TrackDef[] = [
     jumps: [[0.155, 1.1, 17, 10], [0.345, 1.0, 16, 10], [0.52, 1.2, 18, 10], [0.80, 1.1, 17, 10]],
     landmarks: [
       { type: 'piramide', x: 62, z: -200, s: 0.6 }, { type: 'piramide', x: -122, z: -186, s: 0.56, turn: 1 }, { type: 'piramide', x: 215, z: -165, s: 0.32, turn: 2 }, { type: 'esfinge', x: -8, z: -293, yaw: Math.PI / 2, s: 0.6 },
+      { type: 'rainha', x: 62, z: -291, turn: 0 }, { type: 'rainha', x: 97, z: -289, turn: 1 }, { type: 'rainha', x: 134, z: -290, turn: 2, s: 1.12 },
       { type: 'mao', at: 0.225, lat: -21, s: 1.5 }, { type: 'petra', x: 376, z: 392, yaw: -1.95 },
-      ...[0, 1, 2, 3, 4, 5, 6].map((i): LandmarkDef => ({ type: 'moai', at: 0.425 + i * 0.0046, lat: 15.5 + (i % 2) * 1.8, s: [1.25, 0.95, 1.4, 1.05, 1.2, 0.85, 1.3][i], turn: i })),
+      ...[0, 1, 2, 3, 4, 5, 6].map((i): LandmarkDef => ({ type: 'moai', at: 0.823 + i * 0.0040, lat: -18 - (i % 2) * 0.6, s: [1.25, 1.0, 1.45, 1.1, 1.3, 0.95, 1.35][i], turn: i })),
+      { type: 'moai', at: 0.427, lat: 15.5, s: 1.3, turn: 2 }, { type: 'moai', at: 0.434, lat: 18, s: 1.0, turn: 4 },
     ],
+    sea: { x: 480, z0: -300, z1: 205, level: 11.5 },
     canyons: [[0.655, 0.785, 30]],
     startOffset: 100, defaultLaps: 2,
   },

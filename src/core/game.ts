@@ -63,7 +63,7 @@ export class Game {
           const tk = await getTrack(t); if (this.want.track !== t || this.want.weather !== w) continue; // já escolheram outra
           this.built = ''; this.world?.dispose(); this.world = null; const wd = await World.create(this.renderer, tk, w, this.quality(), step);
           step(0.88, 'Preparando os efeitos'); this.world = wd; this.rig = new CameraRig(tk); this.rig.mode = this.s.camera; this.applyGraphics(); const o = stageOf(tk).cam; this.rig.cam.position.set(o.x, o.y, o.z); this.rig.cam.updateMatrixWorld(); await wd.warm(this.rig.cam);
-          wd.crash = (x, z, p) => this.audio.crash(p, Math.hypot(x - this.rig.cam.position.x, z - this.rig.cam.position.z)); wd.impact = (c, p) => this.audio.impact(p, Math.hypot(c.x - this.rig.cam.position.x, c.z - this.rig.cam.position.z)); this.hud.setTrack(wd.track); step(1, 'Pronto');
+          wd.crash = (x, z, p) => this.audio.crash(p, Math.hypot(x - this.rig.cam.position.x, z - this.rig.cam.position.z)); wd.impact = (c, p) => this.audio.impact(p, Math.hypot(c.x - this.rig.cam.position.x, c.z - this.rig.cam.position.z)); this.hud.setTrack(wd.track); this.audio.place(wd.track); step(1, 'Pronto');
           this.crowdPts = wd.track.props.filter((p) => p.type === 'stand' || p.type === 'crowd'); this.built = key;
         }
         this.unveil = 3;

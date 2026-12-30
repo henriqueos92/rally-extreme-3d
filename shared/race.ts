@@ -174,7 +174,7 @@ export class RaceSim {
   /** Recupera carros que saíram do mundo ou divergiram numericamente. */
   private guard(c: Car) {
     const p = c.vehicle.p, lim = WORLD_SIZE / 2 - 12;
-    if (!Number.isFinite(p.x + p.y + p.z) || Math.abs(p.x) > lim || Math.abs(p.z) > lim || p.y < (this.track.def.river?.level ?? -1e9) || p.y < this.track.heightAt(p.x, p.z) - 3) this.respawn(c);
+    if (!Number.isFinite(p.x + p.y + p.z) || Math.abs(p.x) > lim || Math.abs(p.z) > lim || p.y < (this.track.def.river?.level ?? this.track.def.sea?.level ?? -1e9) || p.y < this.track.heightAt(p.x, p.z) - 3) this.respawn(c);
   }
 
   private progressCar(c: Car) {

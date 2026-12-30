@@ -1,5 +1,5 @@
 /** Monumentos: ocupação, colisão e piso ao redor. O desenho fica no cliente (src/environments/landmarks). */
-export type LandmarkType = 'eiffel' | 'louvre' | 'sainte-chapelle' | 'arco' | 'coliseu' | 'trevi' | 'sao-pedro' | 'sistina' | 'aqueduto' | 'castelo' | 'piramide' | 'esfinge' | 'mao' | 'moai' | 'petra';
+export type LandmarkType = 'eiffel' | 'louvre' | 'sainte-chapelle' | 'arco' | 'coliseu' | 'trevi' | 'sao-pedro' | 'sistina' | 'aqueduto' | 'castelo' | 'piramide' | 'esfinge' | 'mao' | 'moai' | 'petra' | 'rainha' | 'fonte' | 'basilica' | 'arco-roma' | 'templo' | 'escadaria' | 'campanario';
 export interface LandmarkDef {
   type: LandmarkType; name?: string; s?: number;
   /** Posição no mundo, ou presa à pista: fração do percurso e deslocamento lateral. */
@@ -30,6 +30,13 @@ export const LANDMARKS: Record<LandmarkType, LandmarkInfo> = {
   esfinge: { name: 'Esfinge', hx: 13, hz: 40, pad: 'areia', solids: [box(0, -4, 7, 22, 12), box(5, 27, 2.6, 11, 4), box(-5, 27, 2.6, 11, 4)] },
   mao: { name: 'Mão do Deserto', hx: 8, hz: 6, pad: 'areia', solids: [box(0, 0, 4.6, 1.8, 9)] },
   moai: { name: 'Moai', hx: 3, hz: 3, pad: null, solids: [box(0, 0, 1.6, 1.5, 7)] },
+  rainha: { name: 'Pirâmides das Rainhas', hx: 15, hz: 15, pad: 'areia', solids: [{ ...box(0, 0, 13.5, 13.5, 17), tip: true }] },
+  fonte: { name: 'Fonte', hx: 7, hz: 7, pad: 'pedra', solids: [box(0, 0, 6, 6, 1.2), box(0, 0, 4.6, 4.6, 1.2, Math.PI / 4)] },
+  basilica: { name: 'Basílica de Maxêncio', hx: 36, hz: 14, pad: 'saibro', solids: [box(0, -7, 35, 6, 27), ...[-34, -11.5, 11.5, 34].map((x) => box(x, 3, 1.8, 7, 27))] },
+  'arco-roma': { name: 'Fórum Romano', hx: 13, hz: 6, pad: 'saibro', solids: [box(8.6, 0, 3.4, 4.6, 20), box(-8.6, 0, 3.4, 4.6, 20)] },
+  templo: { name: 'Templo de Castor e Pólux', hx: 9, hz: 6, pad: 'saibro', solids: [box(0, 0, 7.5, 3, 4)] },
+  escadaria: { name: 'Escadaria da Praça de Espanha', hx: 20, hz: 28, pad: 'pedra', solids: [box(0, -20, 15, 8, 38), box(0, -4, 17, 9, 9), box(0, 9, 16, 5, 4.5), box(0, 17, 14, 4, 1.8)] },
+  campanario: { name: 'Campanário', hx: 6, hz: 14, pad: 'pedra', solids: [box(0, 0, 2.6, 2.6, 34), box(0, -8, 5.5, 6, 13)] },
   petra: { name: 'Petra', hx: 30, hz: 12, pad: 'areia', solids: [box(0, -5, 28, 6, 45)] },
 };
 

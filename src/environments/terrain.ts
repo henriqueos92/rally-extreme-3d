@@ -29,6 +29,13 @@ function bakeLight(track: Track, elev: number) {
   const t = new THREE.DataTexture(out, N, N, THREE.RGFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
+/** Altura do relevo além da área jogável. */
+export function farHeight(track: Track, x: number, z: number) {
+  const th = track.theme, amp = th === 'neve' ? [90, 620, 35] : th === 'cidade' ? [0, 90, 7] : [30, 210, 14], sd = track.def.seed, r = Math.max(Math.abs(x), Math.abs(z)), a = smoothstep(th === 'cidade' ? 1500 : 610, th === 'cidade' ? 3600 : 2300, r), base = th === 'cidade' ? 24 : 30;
+  let y = r < 700 ? -60 + smoothstep(600, 700, r) * (60 + base) : base + a * (amp[0] + amp[1] * ridged(x * 0.00095, z * 0.00095, sd, 6)) + amp[2] * fbm(x * 0.006, z * 0.006, sd + 4, 3);
+  const sea = track.def.sea; if (sea && x > 560) { const c = (sea.z0 + sea.z1) / 2, w = (sea.z1 - sea.z0) / 2 + 40 + (x - 600) * 0.55; y += (sea.level - 40 - y) * (1 - smoothstep(w, w * 1.35 + 60, Math.abs(z - c))); }
+  return y;
+}
 export interface TerrainUniforms { [k: string]: THREE.IUniform }
 
 export class Terrain {
@@ -41,7 +48,7 @@ export class Terrain {
     const bake = bakeLight(track, look.elev); this.res.push(mask, lat, bake);
     this.uniforms = {
       tMask: { value: mask }, tLat: { value: lat }, tBake: { value: bake }, tFine: { value: noise.fine }, tLump: { value: noise.lumps }, tTire: { value: tracks.rt.texture }, uTire: { value: new THREE.Vector4(0, 0, TireTracks.WORLD, 1 / tracks.size) },
-      uSunW: { value: sunDir }, uSunC: { value: new THREE.Color(...look.sun).multiplyScalar(look.sunI) }, uSky: { value: new THREE.Color(...look.horizon) }, tRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uRefl: { value: 0 }, uLake: { value: track.def.lake?.level ?? -999 }, uWet: { value: look.cover }, uRain: { value: look.wet ?? 0 },
+      uSunW: { value: sunDir }, uSunC: { value: new THREE.Color(...look.sun).multiplyScalar(look.sunI) }, uSky: { value: new THREE.Color(...look.horizon) }, tRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uRefl: { value: 0 }, uLake: { value: track.def.lake?.level ?? -999 }, uWet: { value: look.cover }, uRain: { value: look.wet ?? 0 }, uSea: { value: track.def.sea?.level ?? -999 },
     };
     this.material = this.makeMaterial(detailLevel, track.theme);
     // índices por LOD, compartilhados; a saia lateral esconde frestas entre níveis
@@ -78,7 +85,7 @@ export class Terrain {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vWP; uniform sampler2D tMask, tLat, tBake, tFine, tLump, tTire, tRefl; uniform vec4 uTire; uniform vec3 uSunW, uSunC, uSky; uniform mat4 uReflM; uniform float uRefl, uLake, uWet, uRain;
+        varying vec3 vWP; uniform sampler2D tMask, tLat, tBake, tFine, tLump, tTire, tRefl; uniform vec4 uTire; uniform vec3 uSunW, uSunC, uSky; uniform mat4 uReflM; uniform float uRefl, uLake, uWet, uRain, uSea;
         float gRough, gIce, gSnow, gCrev, gDist; vec3 gN;
         vec2 unp(vec4 t){ return t.xy*2.0-1.0; }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
@@ -153,16 +160,17 @@ export class Terrain {
           gRough = clamp(gRough + (f1.b-0.5)*0.16, 0.04, 1.0);
           #elif THEME == 2
           // pk areia batida, ic areia solta, as asfalto empoeirado, di cascalho, pw areia fofa
-          soft = pk*0.6 + ic + pw + di*0.5 + as*0.08; vec2 wd = vec2(0.8,0.6); float wr = dot(vWP.xz, wd)*8.5 + (l2.r-0.5)*9.0 + (l1.g-0.5)*14.0, rip = sin(wr), rfade = 1.0-smoothstep(12.0,48.0,gDist), rzone = smoothstep(0.35,0.6,l1.a*0.7+l2.b*0.3);
-          vec3 cSa = mix(vec3(0.47,0.315,0.170), vec3(0.67,0.485,0.295), l1.b*0.55+l2.b*0.45+rip*0.06*rfade*rzone); vec3 cPk = mix(vec3(0.215,0.142,0.083), vec3(0.415,0.280,0.165), clamp(l2.b*0.8+f1.b*0.25-rut*0.42,0.,1.));
+          soft = pk*0.6 + ic + pw + di*0.5 + as*0.08; vec2 wd = vec2(0.8,0.6); float wr = dot(vWP.xz, wd)*8.5 + (l2.r-0.5)*9.0 + (l1.g-0.5)*14.0, rip = sin(wr), rfade = 1.0-smoothstep(22.0,85.0,gDist), rzone = smoothstep(0.35,0.6,l1.a*0.7+l2.b*0.3);
+          vec3 cSa = mix(vec3(0.50,0.300,0.135), vec3(0.74,0.490,0.250), l1.b*0.55+l2.b*0.45+rip*0.16*rfade*rzone); vec3 cPk = mix(vec3(0.215,0.142,0.083), vec3(0.415,0.280,0.165), clamp(l2.b*0.8+f1.b*0.25-rut*0.42,0.,1.));
           vec3 cAs = mix(vec3(0.075,0.070,0.064), vec3(0.150,0.137,0.120), f1.a*0.6+l2.b*0.5); cAs = mix(cAs, vec3(0.50,0.40,0.16), smoothstep(0.075,0.05,abs(al))*0.7); cAs = mix(cAs, cSa*0.85, smoothstep(0.50,0.72,l2.b*0.75+l1.a*0.35-rut*0.20)*0.85);
           vec3 cDi = mix(vec3(0.16,0.105,0.065), vec3(0.43,0.31,0.20), f1.b*0.8+l2.b*0.3);
           cSa = mix(cSa, vec3(0.36,0.24,0.135), ti.r*0.72); cPk = mix(cPk, vec3(0.27,0.185,0.108), ti.r*0.6+ti.b*0.25); cAs = mix(cAs, vec3(0.03), ti.b*0.85); cDi = mix(cDi, cDi*0.6, ti.r*0.6);
           col = cSa*(pw+ic) + cPk*pk + cAs*as + cDi*di;
           rk = smoothstep(0.79,0.62, baseN.y + (l2.b-0.5)*0.24)*(1.0-pk-as-di); float st = vWP.y + (l1.b-0.5)*5.0 + (r1.b-0.5)*2.2; vec4 bd = texture2D(tLump, vec2(st*0.052, 0.31)), bf = texture2D(tFine, vec2(st*0.11, 0.7));
           vec3 cRk = mix(vec3(0.34,0.145,0.080), vec3(0.62,0.345,0.200), bd.b*1.25-0.1); cRk = mix(cRk, vec3(0.70,0.50,0.35), smoothstep(0.62,0.72,bf.b)*0.55); cRk *= 0.62+0.60*r1.a; cRk = mix(cRk, cSa, smoothstep(0.60,0.74,r1.a*0.4+l2.b*0.6)*0.6); col = mix(col, cRk, rk);
-          gRough = 0.95*(pw+ic) + 0.86*pk + 0.80*as + 0.93*di; gRough = clamp(gRough + (f1.b-0.5)*0.1, 0.3, 1.0);
-          nd = unp(l1)*0.22*pw + unp(l2)*(0.26*(pw+ic)+0.26*pk+0.14*as+0.42*di); nd += wd*cos(wr)*0.17*rfade*rzone*(pw+ic)*(1.0-ti.r);
+          float shore = 1.0-smoothstep(uSea+0.25, uSea+1.1+l2.b*0.5, vWP.y); col = mix(col, mix(vec3(0.60,0.50,0.36), col, 0.5), 1.0-smoothstep(uSea+1.5, uSea+4.5, vWP.y)); col *= 1.0-0.52*shore;
+          gRough = 0.95*(pw+ic) + 0.86*pk + 0.80*as + 0.93*di; gRough = clamp(gRough + (f1.b-0.5)*0.1, 0.3, 1.0); gRough = mix(gRough, 0.28, shore*0.8);
+          nd = unp(l1)*0.22*pw + unp(l2)*(0.26*(pw+ic)+0.26*pk+0.14*as+0.42*di); nd += wd*cos(wr)*0.30*rfade*rzone*(pw+ic)*(1.0-ti.r);
           #if DETAIL > 0
             nd += unp(f1)*near1*(0.20*(pw+ic)+0.34*pk+0.5*as+0.75*di); if (gDist < 14.0) nd += unp(texture2D(tFine, vWP.xz*2.3))*(1.0-smoothstep(5.0,14.0,gDist))*(0.18*(pw+ic)+0.3*pk+0.35*as+0.5*di);
           #endif
@@ -195,9 +203,9 @@ export class Terrain {
 
   /** Cordilheira além da área jogável. */
   private farMountains(track: Track, look: WeatherLook) {
-    const th = track.theme, amp = th === 'neve' ? [90, 620, 35] : th === 'cidade' ? [20, 95, 10] : [30, 210, 14], col = th === 'cidade' ? 'mix(vec3(0.10,0.13,0.075), vec3(0.30,0.28,0.24), smoothstep(0.50,0.62,b.a))' : 'mix(vec3(0.60,0.43,0.26), mix(vec3(0.30,0.15,0.09), vec3(0.55,0.33,0.20), b.a), rk)';
-    const N = 110, S = 9000, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2); const p = g.getAttribute('position') as THREE.BufferAttribute, sd = track.def.seed;
-    for (let i = 0; i < p.count; i++) { let x = p.getX(i), z = p.getZ(i); const u = Math.max(Math.abs(x), Math.abs(z)) / (S / 2), k = 0.30 + 0.70 * u; x *= k; z *= k; p.setX(i, x); p.setZ(i, z); const r = Math.max(Math.abs(x), Math.abs(z)), a = smoothstep(610, 2300, r); p.setY(i, r < 700 ? -60 + smoothstep(600, 700, r) * 90 : 30 + a * (amp[0] + amp[1] * ridged(x * 0.00095, z * 0.00095, sd, 6)) + amp[2] * fbm(x * 0.006, z * 0.006, sd + 4, 3)); }
+    const th = track.theme, col = th === 'cidade' ? 'mix(vec3(0.075,0.095,0.045), vec3(0.27,0.235,0.18), smoothstep(0.44,0.58,b.a))' : 'mix(vec3(0.60,0.43,0.26), mix(vec3(0.30,0.15,0.09), vec3(0.55,0.33,0.20), b.a), rk)';
+    const N = 110, S = 9000, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2); const p = g.getAttribute('position') as THREE.BufferAttribute; 
+    for (let i = 0; i < p.count; i++) { let x = p.getX(i), z = p.getZ(i); const u = Math.max(Math.abs(x), Math.abs(z)) / (S / 2), k = 0.30 + 0.70 * u; x *= k; z *= k; p.setX(i, x); p.setZ(i, z); p.setY(i, farHeight(track, x, z)); }
     g.computeVertexNormals();
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95 }); const t = this.uniforms.tLump;
     m.onBeforeCompile = (s) => { s.uniforms.tLump = t; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform sampler2D tLump; vec2 gd;').replace('#include <map_fragment>', `{ vec4 a = texture2D(tLump, vWP.xz*0.0021), b = texture2D(tLump, vec2(vWP.x+vWP.z, vWP.y*1.7)*0.0043); vec3 n = normalize(transformNormalByInverseViewMatrix(normalize(vNormal), viewMatrix)); gd = (a.xy-0.5)*1.5 + (b.xy-0.5)*0.9; float rk = smoothstep(0.87,0.70, n.y + (b.b-0.5)*0.5 + (a.b-0.5)*0.35); vec3 rock = mix(vec3(0.10,0.105,0.12), vec3(0.24,0.235,0.24), b.a); float fo = smoothstep(330.0,170.0, vWP.y + a.b*160.0)*smoothstep(0.35,0.55,a.a); vec3 c = mix(vec3(0.86,0.90,0.96), rock, rk); diffuseColor.rgb = ${th === 'neve' ? 'mix(c, vec3(0.085,0.11,0.115), fo*0.85)' : col}; }`).replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix*vec4(gd.x,0.0,gd.y,0.0)).xyz);'); };

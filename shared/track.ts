@@ -13,7 +13,7 @@ export interface Tree { x: number; y: number; z: number; h: number; r: number; r
 export interface Rock { x: number; y: number; z: number; r: number; rot: number; solid: boolean }
 /** kind: 0 guard-rail, 1 barreira de patrocinador, 2 fardos, 3 parapeito de ponte */
 export interface Barrier { x: number; y: number; z: number; yaw: number; len: number; kind: number }
-export interface Prop { type: 'chevron' | 'stand' | 'chalet' | 'tent' | 'arch' | 'crowd' | 'pole' | 'flag' | 'sign' | 'lamp' | 'column'; x: number; y: number; z: number; yaw: number; w?: number; dir?: number; idx?: number }
+export interface Prop { type: 'chevron' | 'stand' | 'chalet' | 'tent' | 'arch' | 'crowd' | 'pole' | 'flag' | 'sign' | 'lamp' | 'column' | 'cafe'; x: number; y: number; z: number; yaw: number; w?: number; dir?: number; idx?: number }
 
 export interface Building { x: number; y: number; z: number; yaw: number; kind: number; solid: boolean; tint: number }
 export interface Placed { type: LandmarkType; name: string; x: number; y: number; z: number; yaw: number; s: number; turn: number }
@@ -148,6 +148,11 @@ export class Track {
     }
     return Math.sqrt(m);
   }
+  /** Distância à linha da costa (m): positiva em terra, negativa no mar. */
+  seaDist(x: number, z: number) {
+    const s = this.def.sea; if (!s) return 1e9;
+    return s.x + 26 * fbm(z * 0.011, 4, this.def.seed + 71, 3) + 260 * (smoothstep(s.z1 - 20, s.z1 + 130, z) + smoothstep(s.z0 + 20, s.z0 - 130, z)) - x;
+  }
   /** Distância à área ocupada por um monumento (0 dentro). */
   private landmarkDist(p: Placed, x: number, z: number) {
     const i = LANDMARKS[p.type], c = Math.cos(p.yaw), s = Math.sin(p.yaw), dx = x - p.x, dz = z - p.z, u = Math.abs(dx * c - dz * s) - i.hx * p.s, v = Math.abs(dx * s + dz * c) - i.hz * p.s;
@@ -229,6 +234,8 @@ export class Track {
         nat += near01 * (1.2 + 6.5 * far) * crest * crest * (3 - 2 * crest) * smoothstep(0.3, 0.6, valueNoise(x * 0.008, z * 0.008, seed + 33));
       }
       if (edge > 0) nat += edge * (rel.edge[0] + rel.edge[1] * ridged(x * 0.0038, z * 0.0038, seed + 9, 4) + 6 * fbm(x * 0.03, z * 0.03, seed + 12, 3));
+      const sea = this.seaDist(x, z);
+      if (sea < 90) { const beach = def.sea!.level + (sea < 0 ? Math.max(-9, sea * 0.16) : sea * 0.055 + 2.6 * smoothstep(6, 26, sea) * (0.4 + valueNoise(x * 0.03, z * 0.03, seed + 72))); nat = lerp(beach, nat, smoothstep(30, 90, sea)); }
       const lv = this.lakeValue(x, z);
       if (def.lake) nat = lerp(def.lake.level, Math.max(nat, def.lake.level + Math.min(lv - 1, 0.5) * 7), smoothstep(1.0, 1.55, lv));
       const e = dist - hw; let [cw, ch] = k0 >= 0 ? this.canyon(s / n) : [0, 0];
@@ -258,8 +265,9 @@ export class Track {
       if (city) {
         // calçada nas ruas; grama encosta direto no saibro dos parques
         if (sf === ASPHALT) { asph = onRoad; pack = 0; } else if (sf === DIRT) { dirt = onRoad; pack = 0; }
-        const off = 1 - onRoad, walk = sf === DIRT ? 0 : 1 - smoothstep(6.4, 7.4, e);
+        const off = 1 - onRoad, walk = sf === DIRT ? 0 : 1 - smoothstep(9.8, 10.8, e);
         ice = off * Math.max(k0 >= 0 ? walk : 0, padKind === 'pedra' ? 1 - smoothstep(4, 8, pad) : 0, river ? 1 - smoothstep(river.half + 9, river.half + 11, rd) : 0);
+        for (const [cx, cz, hx, hz] of def.lawns ?? []) { const u = Math.abs(x - cx), v = Math.abs(z - cz); if (u > hx || v > hz || pad < 3) continue; const cell = ((v + 0.01) % 21) < 3.2 || u > hx - 3.4 || v > hz - 2.5 || (u > 24.5 && u < 28); if (cell) dirt += Math.max(0, off - ice); }
         if (padKind === 'saibro') { const g = Math.max(0, off - ice) * (1 - smoothstep(2, 9, pad)) * smoothstep(0.2, 0.5, p1 * 0.4 + p2 * 0.3 + 0.25); dirt += g; }
       } else if (!snow) {
         const drift = onRoad * smoothstep(0.60, 0.80, p1 * 0.7 + p2 * 0.3);
@@ -376,10 +384,10 @@ export class Track {
       }
     }
     // Área de largada
-    const S = this.startIndex;
+    const S = this.startIndex, side = theme === 'deserto' ? -1 : 1; // no deserto a arquibancada fica de costas para o vazio e a vista das pirâmides, livre
     this.props.push({ type: 'arch', ...this.pointAt(S, 0), w: this.hw[S] + 2 });
-    for (let q = 0; q < 4; q++) this.props.push({ type: 'stand', ...this.pointAt(S - 62 + q * 24, this.hw[S] + 9.5), dir: 1 });
-    for (let q = 0; q < 6; q++) this.props.push({ type: 'tent', ...this.pointAt(S - 80 + q * 13, -this.hw[S] - 11), dir: -1, idx: q });
+    for (let q = 0; q < 4; q++) this.props.push({ type: 'stand', ...this.pointAt(S - 62 + q * 24, side * (this.hw[S] + 9.5)), dir: side });
+    for (let q = 0; q < 6; q++) this.props.push({ type: 'tent', ...this.pointAt(S - 80 + q * 13, -side * (this.hw[S] + (side < 0 ? 17 : 11))), dir: -side, idx: q });
     for (let q = 0; q < 16; q++) for (const sd of [-1, 1]) this.props.push({ type: 'flag', ...this.pointAt(S - 90 + q * 9, sd * (this.hw[S] + 2.6)), idx: q });
     // Público atrás das barreiras
     for (let q = 0; q < 90; q++) {
@@ -411,17 +419,18 @@ export class Track {
       clear.push([p.x, p.z, 13]);
     }
     const startP = this.pointAt(S - 25, 0);
-    if (city) this.buildCity();
-    this.signs();
+    if (city) { this.buildCity(); this.pave(); }
+    this.signs(); this.visitors();
     // Árvores: grade com perturbação, densidade por ruído
     const spacing = snow ? 6.2 : city ? 8.5 : 9, cnt = Math.floor(WORLD_SIZE / spacing), g = newGroundSample();
     for (let j = 1; j < cnt - 1; j++) for (let i = 1; i < cnt - 1; i++) {
       const x = -HALF + (i + hash2(i, j, 5) * 0.95) * spacing, z = -HALF + (j + hash2(i, j, 6) * 0.95) * spacing;
       const q = Math.round((z + HALF) / CELL) * V + Math.round((x + HALF) / CELL), d = Math.abs(this.lateral[q]);
-      if (d < 11.5 || this.lakeValue(x, z) < 1.12) continue;
+      if (d < 11.5 || this.lakeValue(x, z) < 1.12 || this.seaDist(x, z) < 7) continue;
+      if (this.def.lawns?.some(([cx, cz, hx, hz]) => Math.abs(x - cx) < hx && Math.abs(z - cz) < hz)) continue;
       if (!snow && ((theme === 'deserto' && this.landmarks.some((p) => p.type === 'petra' && Math.hypot(x - p.x, z - p.z) < 62)) || this.nearLandmark(x, z, 3) || this.solidAt(x, z, 2.5) || (this.def.river && this.riverDist(x, z) < this.def.river.half + 7))) continue;
       // cidade: parques e quintais; deserto: palmeiras em oásis e arbustos soltos
-      const dens = city ? 0.05 + 0.5 * smoothstep(0.05, 0.3, fbm(x * 0.009, z * 0.009, 300 + this.def.seed, 3)) : !snow ? 0.012 + 0.45 * smoothstep(0.34, 0.5, fbm(x * 0.012, z * 0.012, 300 + this.def.seed, 3)) : 0.5 + 0.62 * fbm(x * 0.011, z * 0.011, 300 + this.def.seed, 3) + (d < 40 ? 0.20 : 0) - smoothstep(480, 640, Math.max(Math.abs(x), Math.abs(z))) * 0.35;
+      const dens = city ? 0.05 + 0.5 * smoothstep(0.05, 0.3, fbm(x * 0.009, z * 0.009, 300 + this.def.seed, 3)) + (this.def.lawns?.some(([cx, cz, hx, hz]) => Math.abs(x - cx) < hx + 34 && Math.abs(z - cz) < hz + 20) ? 0.75 : 0) : !snow ? 0.012 + (this.seaDist(x, z) < 42 ? 0.13 : 0) + 0.45 * smoothstep(0.34, 0.5, fbm(x * 0.012, z * 0.012, 300 + this.def.seed, 3)) : 0.5 + 0.62 * fbm(x * 0.011, z * 0.011, 300 + this.def.seed, 3) + (d < 40 ? 0.20 : 0) - smoothstep(480, 640, Math.max(Math.abs(x), Math.abs(z))) * 0.35;
       if (hash2(i, j, 7) > dens) continue;
       if (Math.abs((x - startP.x) * this.tz[S] - (z - startP.z) * this.tx[S]) < 27 && Math.abs((x - startP.x) * this.tx[S] + (z - startP.z) * this.tz[S]) < 85) continue;
       if (clear.some((c) => (c[0] - x) ** 2 + (c[1] - z) ** 2 < c[2] * c[2])) continue;
@@ -430,12 +439,12 @@ export class Track {
       const age = hash2(i, j, 8), h = snow ? 5 + age * age * 11 + hash2(i, j, 9) * 3 : city ? 8 + age * 7 : 5.5 + age * 6;
       this.trees.push({ x, y: g.h - 0.15, z, h, r: 0.10 + h * 0.013, rot: hash2(i, j, 10) * 6.283, kind: Math.floor(hash2(i, j, 11) * 3), solid: d < 45 });
     }
-    if (city) this.boulevard();
+    if (city) { this.boulevard(); this.gardens(); this.cafes(); }
     // Rochas
     for (let q = 0; q < (city ? 0 : snow ? 1500 : 1100); q++) {
       const x = (rng() - 0.5) * (WORLD_SIZE - 30), z = (rng() - 0.5) * (WORLD_SIZE - 30), r = 0.4 + rng() ** 3 * 2.6, rot = rng() * 6.283;
       const lat = Math.abs(this.lateral[Math.round((z + HALF) / CELL) * V + Math.round((x + HALF) / CELL)]);
-      if (lat < 10.5 + r || this.lakeValue(x, z) < 1.05 || (!snow && (this.nearLandmark(x, z, 3) || this.solidAt(x, z, 3)))) continue;
+      if (lat < 10.5 + r || this.lakeValue(x, z) < 1.05 || this.seaDist(x, z) < -14 || (!snow && (this.nearLandmark(x, z, 3) || this.solidAt(x, z, 3)))) continue;
       if (Math.hypot(x - startP.x, z - startP.z) < 90 && lat < 30) continue;
       this.rocks.push({ x, y: this.heightAt(x, z) - r * 0.25, z, r, rot, solid: lat < 45 });
     }
@@ -493,6 +502,11 @@ export class Track {
       if (hash2(i, j, 45) < 0.80 && this.clearFor(x, z, yaw, set[kind][0], set[kind][1], 36)) this.addBuilding(x, z, yaw, kind, hash2(i, j, 46));
     }
   }
+  /** Piso de pedra em volta dos prédios: becos e pátios no lugar de grama. */
+  private pave() {
+    for (const b of this.buildings) { const [w, d] = BUILDINGS[this.def.city!][b.kind], c = Math.cos(b.yaw), s = Math.sin(b.yaw), R = Math.hypot(w, d) / 2 + 9, a = (v: number) => clamp(Math.round((v + HALF) / CELL), 0, GRID);
+      for (let j = a(b.z - R); j <= a(b.z + R); j++) for (let i = a(b.x - R); i <= a(b.x + R); i++) { const dx = i * CELL - HALF - b.x, dz = j * CELL - HALF - b.z, u = Math.max(Math.abs(dx * c - dz * s) - w / 2, Math.abs(dx * s + dz * c) - d / 2); if (u > 7) continue; const o = (j * V + i) * 4, M = this.mask, free = 255 - M[o] - M[o + 1] - M[o + 2] - M[o + 3]; if (free > 0) M[o + 1] += free * (1 - smoothstep(5, 7, u)); } }
+  }
   /** Árvores em fila na calçada. */
   private boulevard() {
     const { n } = this;
@@ -501,6 +515,30 @@ export class Track {
       const p = this.pointAt(i, sd * (this.hw[i] + 5)); if (hash2(i, sd, 71) < 0.2 || this.hidesView(i, sd) || this.nearLandmark(p.x, p.z, 1) || this.solidAt(p.x, p.z, 2.2) || this.riverDist(p.x, p.z) < (this.def.river?.half ?? 0) + 6) continue;
       const k = this.nearest(p.x, p.z); if (Math.hypot(p.x - this.px[k], p.z - this.pz[k]) < this.hw[k] + 4) continue;
       const roma = this.def.city === 'roma', h = (roma ? 10 : 8.5) + hash2(i, sd, 72) * 3; this.trees.push({ x: p.x, y: p.y - 0.15, z: p.z, h, r: 0.22, rot: hash2(i, sd, 73) * 6.283, kind: Math.floor(hash2(i, sd, 74) * 3), solid: true });
+    }
+  }
+  /** Gente passeando diante dos monumentos, fora da pista. */
+  private visitors() {
+    const rng = mulberry32(this.def.seed * 13 + 5), N: Partial<Record<string, [number, number, number]>> = { petra: [26, 24, 26], louvre: [70, 50, 40], eiffel: [50, 70, 50], coliseu: [40, 80, 12], 'sao-pedro': [60, 34, 45], trevi: [34, 22, 12], esfinge: [16, 12, 14], escadaria: [30, 15, 10], basilica: [14, 30, 14], moai: [3, 5, 5] };
+    for (const l of this.landmarks) { const c = N[l.type], i = LANDMARKS[l.type]; if (!c) continue; const C = Math.cos(l.yaw), S = Math.sin(l.yaw);
+      for (let q = 0; q < c[0]; q++) { const louvre = l.type === 'louvre', u = (rng() - 0.5) * 2 * c[1] * l.s, v = louvre ? (rng() * 80 - 20) : i.hz * l.s + 2 + rng() * c[2], x = l.x + u * C + v * S, z = l.z - u * S + v * C, k = this.nearest(x, z);
+        if (Math.hypot(x - this.px[k], z - this.pz[k]) < this.hw[k] + 5.5 || this.solidAt(x, z, 0.7) || this.riverDist(x, z) < (this.def.river?.half ?? 0) + 4 || this.seaDist(x, z) < 12) continue; this.props.push({ type: 'crowd', x, y: this.heightAt(x, z), z, yaw: rng() * 6.283, idx: Math.floor(rng() * 1000) }); } }
+  }
+  /** Fileiras de árvores podadas ao longo dos jardins. */
+  private gardens() {
+    for (const [cx, cz, hx, hz] of this.def.lawns ?? []) for (const u of [-1, 1]) for (const r of [26.2, hx - 1.6]) for (let v = -hz + 4; v < hz - 2; v += 8.5) {
+      const x = cx + u * r, z = cz + v, k = this.nearest(x, z); if (Math.hypot(x - this.px[k], z - this.pz[k]) < this.hw[k] + 7 || this.nearLandmark(x, z, 3) || this.solidAt(x, z, 2.2) || this.riverDist(x, z) < (this.def.river?.half ?? 0) + 8) continue;
+      const s = Math.round(v); this.trees.push({ x, y: this.heightAt(x, z) - 0.15, z, h: 8 + hash2(s, u * r, 81) * 1.4, r: 0.22, rot: hash2(s, u * r, 82) * 6.283, kind: 1, solid: true });
+    }
+  }
+  /** Mesas com guarda-sol diante dos prédios da rua. */
+  private cafes() {
+    const { n } = this; let run = 0;
+    for (let i = 0; i < n; i += 4) for (const sd of [-1, 1]) {
+      if (hash2(Math.floor(i / 28), sd, 91) > 0.34 || ((i - this.startIndex + n + 112) % n) < 170) continue;
+      const p = this.pointAt(i, sd * (this.hw[i] + 7.7)), b = this.pointAt(i, sd * (this.hw[i] + 10.4)); if (!this.solidAt(b.x, b.z, 0) || this.solidAt(p.x, p.z, 0.9) || this.nearLandmark(p.x, p.z, 4)) continue;
+      const k = this.nearest(p.x, p.z); if (Math.hypot(p.x - this.px[k], p.z - this.pz[k]) < this.hw[k] + 6.5) continue;
+      this.trees = this.trees.filter((t) => Math.hypot(t.x - p.x, t.z - p.z) > 2.2); this.props.push({ type: 'cafe', ...p, idx: run++, dir: sd }); this.solids.push({ x: p.x, y: p.y - 0.5, z: p.z, hx: 0.95, hy: 0.7, hz: 0.95, yaw: p.yaw, tip: false });
     }
   }
   /** Uma árvore deste lado taparia um monumento próximo? */
@@ -512,7 +550,7 @@ export class Track {
   private signs() {
     const done = new Set<string>();
     this.landmarks.forEach((l, q) => {
-      if (done.has(l.name)) return; done.add(l.name); const k = this.nearest(l.x, l.z), back = Math.round(26 + LANDMARKS[l.type].hx * l.s * 0.7);
+      if (done.has(l.name) || l.type === 'fonte' || l.type === 'campanario' || l.type === 'rainha') return; done.add(l.name); const k = this.nearest(l.x, l.z), back = Math.round(26 + LANDMARKS[l.type].hx * l.s * 0.7);
       for (const sd of [-1, 1]) for (const extra of [0, 14, 28]) { const i = (k - back - extra + this.n * 2) % this.n, p = this.pointAt(i, sd * (this.hw[i] + 3.6)); if (this.solidAt(p.x, p.z, 1.6) || this.bridges.some((b) => i > b.from - 6 && i < b.to + 6) || this.props.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 3)) continue; this.props.push({ type: 'sign', ...p, idx: q }); return; }
     });
   }
