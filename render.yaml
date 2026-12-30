@@ -1,12 +1,15 @@
 # Servidor multiplayer no Render (plano grátis: poucos amigos, dorme após 15 min sem uso)
 services:
   - type: web
-    name: rally-extreme-servidor
+    name: rally-extreme-virginia
+    region: virginia # a mais próxima do Brasil; não dá para mudar depois de criado
     runtime: node
     plan: free
     buildCommand: npm ci --include=dev && npm run build:server
     startCommand: npm run start -w server
     healthCheckPath: /health
+    buildFilter: # mudanças só no site não reiniciam o servidor
+      paths: [server/**, shared/**, package.json, package-lock.json, render.yaml]
     envVars:
       - { key: NODE_VERSION, value: "24" }
       - { key: ALLOWED_ORIGINS, value: "*" }

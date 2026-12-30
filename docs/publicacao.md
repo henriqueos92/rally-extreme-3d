@@ -67,7 +67,7 @@ O fator que limita é a **banda**. Uma sala com 30 pilotos envia cerca de 540 KB
 - **Oracle:** é a melhor opção sem custo no papel. Confirme no cadastro as exigências e se há máquina livre na sua região.
 - **Menor custo com previsibilidade:** uma VPS pequena com 1 vCPU dedicada, 1 GB de memória e pelo menos 1 TB de tráfego, na região dos jogadores. Confira o preço no provedor.
 
-**Nenhuma dessas hospedagens foi testada com este servidor.** As cargas foram medidas num computador local. Antes de prometer 30 pilotos, rode a carga contra a máquina escolhida.
+**Só o Render grátis foi testado, e apenas com 4 pilotos.** As cargas foram medidas num computador local. Antes de prometer 30 pilotos, rode a carga contra a máquina escolhida.
 
 O estado das salas vive na memória de um processo. Reiniciar o servidor encerra as corridas, e não há divisão entre várias máquinas.
 

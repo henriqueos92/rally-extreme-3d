@@ -38,7 +38,7 @@ CPU é a fração de um núcleo. Cada piloto recebe cerca de 18 KB/s com 30 na p
 ### O que estes números não provam
 
 - Nas rodadas de 30, 6 pilotos usam o cliente completo do jogo e 24 são leves: mandam os mesmos pacotes, mas sem predição local. Com 30 clientes completos, este computador não dá conta de simular todos.
-- Nada foi medido pela internet, com vários computadores ou numa hospedagem gratuita.
+- Pela internet houve só um teste curto no Render grátis: um navegador e 3 robôs, todos do mesmo computador, com 220 a 250 ms de resposta. Nada foi medido com vários computadores.
 - As corridas de carga duram 16 segundos. Não houve teste de horas seguidas.
 - A perda é simulada como atraso de retransmissão, como acontece no TCP.
 
