@@ -35,6 +35,10 @@ describe('salas', () => {
     const st: string[] = []; b.s.onStatus = (x) => st.push(x); (b.room.connection as any).transport.ws.close(4010); await until(() => a.room.state.players.get(b.room.sessionId)?.connected === false, 6000); await until(() => a.room.state.players.get(b.room.sessionId)?.connected === true, 9000); expect(st).toContain('online'); expect(b.s.localId).toBe(id); const x0 = b.s.cars.get(id)!.x; b.input.throttle = 1; await sleep(2500); expect(Math.abs(b.s.cars.get(id)!.x - x0) + b.s.cars.get(id)!.speed).toBeGreaterThan(2);
     b.stop(); await until(() => a.s.cars.size === 1); a.stop();
   });
+  it('sessão encerrada ignora quadros e encerramentos repetidos', async () => {
+    const s = new NetSession(RAPIER, tr('vale-do-gelo'), await net.create(opts()), null, tr); await until(() => (s as any).latest && s.pred); // estado do servidor à espera do próximo quadro
+    s.dispose(); expect(() => { s.update(1 / 60, neutralInput); s.dispose(); }).not.toThrow();
+  });
   it('expulsa quem envia lixo binário e a sala continua', async () => { const a = wrap(await net.create(opts())), b = wrap(await net.join(a.room.roomId, who('Mal'))); await until(() => a.s.cars.size === 2); b.freeze(); for (let i = 0; i < 40; i++) b.room.sendBytes(MSG.INPUT, new Uint8Array([99, 1, 2])); await until(() => a.s.cars.size === 1, 12000); expect(a.room.state.phase).toBe('grid'); b.stop(); a.stop(); });
   it('aceita 30 pilotos e recusa o 31º', async () => { const a = await net.create(opts()), l = [a]; for (const t of ['welcome', 'info', 'race', 2, 4]) a.onMessage(t as any, () => {}); for (let i = 1; i < 30; i++) { const r = await net.join(a.roomId, who(`P${i}`)); for (const t of ['welcome', 'info', 'race', 2, 4]) r.onMessage(t as any, () => {}); l.push(r); } await until(() => (a.state as any).players.size === 30); await expect(net.join(a.roomId, who('P31'))).rejects.toThrow(); await Promise.all(l.map((r) => r.leave(true))); });
 });

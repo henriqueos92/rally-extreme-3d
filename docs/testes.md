@@ -18,7 +18,7 @@ Para pôr robôs numa sala aberta: `npx tsx scripts/bots.ts CODIGO 5`.
 
 ## Testes automáticos
 
-45 de 45 passam. Cobrem física, superfícies, pista, corrida, IA, protocolo, validação de entradas, controle de qualidade e salas: criação, código, anfitrião, largada sincronizada, queda com volta à mesma vaga, pacote inválido, 30 aceitos e o 31º recusado.
+46 de 46 passam. Cobrem física, superfícies, pista, corrida, IA, protocolo, validação de entradas, controle de qualidade e salas: criação, código, anfitrião, largada sincronizada, queda com volta à mesma vaga, pacote inválido, 30 aceitos e o 31º recusado.
 
 ## Carga do multiplayer
 
@@ -38,7 +38,7 @@ CPU é a fração de um núcleo. Cada piloto recebe cerca de 18 KB/s com 30 na p
 ### O que estes números não provam
 
 - Nas rodadas de 30, 6 pilotos usam o cliente completo do jogo e 24 são leves: mandam os mesmos pacotes, mas sem predição local. Com 30 clientes completos, este computador não dá conta de simular todos.
-- Pela internet houve só um teste curto no Render grátis: um navegador e 3 robôs, todos do mesmo computador, com 220 a 250 ms de resposta. Nada foi medido com vários computadores.
+- Pela internet houve só um teste curto no Render grátis: um navegador e 3 robôs, todos do mesmo computador, com cerca de 150 ms de resposta na Virgínia e 225 ms na região padrão. Nada foi medido com vários computadores.
 - As corridas de carga duram 16 segundos. Não houve teste de horas seguidas.
 - A perda é simulada como atraso de retransmissão, como acontece no TCP.
 

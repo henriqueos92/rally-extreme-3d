@@ -34,11 +34,13 @@ export class NetSession implements RaceSession {
     room.onLeave((code: number) => { this.connected = false; if (!this.closed) this.onStatus?.('desconectado', code); });
   }
   private welcome(m: { id: number }) {
+    if (this.closed) return;
     this.localId = m.id;
     if (this.pred) { this.pred.resync(); this.pred.seq = 0; this.latest = null; this.pending.length = 0; } // retomada: o servidor zerou a fila
     this.haveOffset = false;
   }
   private onState(s: any) {
+    if (this.closed) return;
     this.laps = s.laps; this.weather = s.weather;
     if (this.resolve && s.track && s.track !== this.track.def.id) this.setTrack(this.resolve(s.track));
     if (s.phase !== this.phase) { this.phase = s.phase; this.events.push({ type: 'phase', phase: s.phase }); }
@@ -90,7 +92,7 @@ export class NetSession implements RaceSession {
   private frozen() { return this.phase === 'grid' || (this.phase === 'countdown' && this.presentTick + 1 < this.raceStart); }
 
   update(dt: number, read: () => CarInput) {
-    if (!this.pred) return;
+    if (!this.pred || this.closed) return; // a página pode pedir mais um quadro depois de encerrar
     if (this.latest) { this.pred.reconcile(this.latest.ack, this.latest.self); this.latest = null; }
     const now = performance.now();
     if (now - this.pingT > 1000 && this.connected) {
@@ -132,6 +134,6 @@ export class NetSession implements RaceSession {
     const tr = this.track; for (const c of this.cars.values()) { const i = tr.nearest(c.x, c.z), r = (i - tr.startIndex + tr.n) % tr.n; c.progress = c.lap === 0 ? 0 : (c.lap - 1) * tr.n + r; }
     const i = tr.nearest(me.x, me.z); me.wrongWay = me.vx * tr.tx[i] + me.vz * tr.tz[i] < -5;
   }
-  dispose() { this.closed = true; this.pred?.dispose(); void this.room.leave(true); }
+  dispose() { if (this.closed) return; this.closed = true; this.pred?.dispose(); void this.room.leave(true); }
 }
 void neutralInput;
