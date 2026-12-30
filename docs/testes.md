@@ -18,9 +18,29 @@ Para pôr robôs numa sala aberta: `npx tsx scripts/bots.ts CODIGO 5`.
 
 ## Testes automáticos
 
-124 de 124 passam (111 de unidade e 13 com servidor real). Cobrem física, superfícies, pista, corrida, IA, protocolo, validação de entradas, controle de qualidade e salas: criação, código, anfitrião, largada sincronizada, queda com volta à mesma vaga, anfitrião que cai e recupera o comando, abandono por prazo, fim automático, encerramento antecipado sem pontos, pacote inválido, 30 aceitos e o 31º recusado. Em cada pista, conferem também se nada sólido invade o leito, se o carro da prévia fica em lugar livre e se a pista não encosta no mar nem no rio.
+132 de 132 passam (119 de unidade e 13 com servidor real). Cobrem física, superfícies, pista, corrida, IA, protocolo, validação de entradas, controle de qualidade e salas: criação, código, anfitrião, largada sincronizada, queda com volta à mesma vaga, anfitrião que cai e recupera o comando, abandono por prazo, fim automático, encerramento antecipado sem pontos, pacote inválido, 30 aceitos e o 31º recusado. Em cada pista, conferem também se nada sólido invade o leito, se o carro da prévia fica em lugar livre e se a pista não encosta no mar nem no rio.
 
 Numa rodada em paralelo, um teste falhou com "fetch failed" ao entrar na sala. Não se repetiu em duas execuções seguintes nem em 96 pedidos com pausa de 5 s. A suspeita é conexão ociosa fechada no instante do reuso: o servidor passou a mantê-la por 75 s e o jogo tenta de novo uma vez.
+
+## Modelo do Uno Mille
+
+`tests/unit/uno.test.ts` confere, nos três níveis de detalhe: nenhum vértice inválido, medidas do carro real, simetria, rodas com o raio e a posição da física, escada acima do teto e limite de triângulos.
+
+Conferido no jogo: garagem nas cinco pistas, botões de câmera, arrastar e zoom, celular (375×812), nevasca com limpadores, tempestade de areia, batida de frente, salto, cabine e sala com 12 pilotos de carros e cores diferentes. Os 11 clientes de teste viram os mesmos nomes, cores e modelos.
+
+A batida mostrou um defeito antigo: um carro da IA reposicionado em movimento dividia por zero e ficava com direção inválida. Corrigido em `shared/ai.ts`, com teste.
+
+Imagens nos mesmos ângulos: `docs/uno/antes.webp` e `depois.webp`, `antes-detalhes.webp` e `depois-detalhes.webp`.
+
+| 30 carros, 1024×768, qualidade média | Modelo anterior | Modelo novo |
+| --- | --- | --- |
+| Paris | 13,9 ms (P95 16,4) | 10,9 a 11,3 ms (P95 11,6 a 13,1) |
+| Roma | 12,1 ms (P95 13,5) | 10,6 a 10,8 ms (P95 12,2 a 12,3) |
+| Deserto com tempestade de areia | 11,1 ms (P95 12,3) | 10,2 a 11,7 ms (P95 11,7 a 12,5) |
+
+Duas medições por pista. Em Paris a máquina estava fria antes e depois; na segunda rodada de Roma e deserto ela começou fria e terminou carregada. No deserto a diferença fica dentro da variação.
+
+Carga com 30 pilotos, 80 ms de latência, 20 ms de variação e 1% de perda: 60 Hz, 2,1 ms por tick, erro P95 da posição dos outros de 0,16 m.
 
 ## Carga do multiplayer
 

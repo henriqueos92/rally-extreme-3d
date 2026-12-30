@@ -66,7 +66,7 @@ export class AIController {
     const lim = Math.max(0.5, tr.hw[j] - 1.2), off = clamp(this.line.off[j] + this.lane + wob, -lim, lim);
     const px = tr.px[j] + tr.tz[j] * off, pz = tr.pz[j] - tr.tx[j] * off;
     const dx = px - car.p.x, dz = pz - car.p.z, d = Math.hypot(dx, dz) || 1;
-    const vx = v > 5 ? car.v.x / Math.hypot(car.v.x, car.v.z) : fx, vz = v > 5 ? car.v.z / Math.hypot(car.v.x, car.v.z) : fz;
+    const gv = Math.hypot(car.v.x, car.v.z), mov = v > 5 && gv > 1, vx = mov ? car.v.x / gv : fx, vz = mov ? car.v.z / gv : fz; // recém-reposicionado, `speed` ainda é o de antes e a velocidade já é zero
     // mira no vetor velocidade: a assistência de contraesterço cuida do ângulo de deriva
     const mx = vx * 0.7 + fx * 0.3, mz = vz * 0.7 + fz * 0.3;
     const err = Math.atan2(dx * mz - dz * mx, dx * mx + dz * mz);

@@ -21,6 +21,7 @@ import { CAMERA_NAMES, CameraRig } from './cameraRig';
 import { Input } from './input';
 import { Recorder } from './replay';
 import { loadBest, loadSettings, saveBest, saveSettings, type BestTime } from './settings';
+import { Showroom } from './showroom';
 import { World } from './world';
 
 const RESUME = 'rally-extreme-3d:vaga';
@@ -36,8 +37,9 @@ export class Game {
     this.input.onAction = (a) => (a === 'camera' ? this.nextCamera() : a === 'prev' ? this.cycle(-1) : a === 'next' ? this.cycle(1) : this.escape()); for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.audio.unlock()); addEventListener('resize', () => this.resize()); addEventListener('beforeunload', () => { this.unload(); });
     const a: Actions = {
       s: this.s, save: () => saveSettings(this.s), click: () => this.audio.click(), solo: () => void this.solo(), preview: () => void this.menuScene(), applyGraphics: (r) => { if (r) this.rebuild = true; this.applyGraphics(); if (r && (this.mode === 'menu' || this.mode === 'lobby')) void this.menuScene(); }, applyAudio: () => this.audio.apply(), net: () => this.net(), enter: (how, o) => this.enter(how, o), send: (t, v) => (this.session as NetSession | null)?.room?.send(t, v), leave: () => this.quit(), resume: () => this.resume(), restart: () => this.restart(), quit: (to) => this.quit(to), back: () => (this.mode === 'race' || this.mode === 'watch' ? this.resume() : this.showResults()), replay: () => this.startReplay(), watch: () => this.beginWatch(), capture: (cb) => (this.input.capture = cb), info: () => ({ gpu: this.det.gpu, profile: { baixo: 'baixa', medio: 'média', alto: 'alta' }[this.profile()], fps: this.gov.fps }),
-    }; this.ui = new Screens(document.getElementById('ui')!, a);
+    }; this.ui = new Screens(document.getElementById('ui')!, a); this.room = new Showroom(document.getElementById('game')!, () => this.audio.click());
   }
+  private room: Showroom;
   private profile() { return this.s.quality === 'auto' ? this.det.name : this.s.quality; }
   private quality(): Quality { const q = { ...PROFILES[this.profile()] }; if (!this.s.motion) q.motion = 0; return this.gov.apply(q); }
 
@@ -189,7 +191,7 @@ export class Game {
     for (const e of s.events.splice(0)) this.onEvent(e); if (!w || this.loading || this.session !== s) return;
     let cars = s.cars; const sdt = this.paused ? 0 : dt; if (s.phase === 'racing' && !this.paused) this.rec.record(s.cars, dt);
     if (this.rp) { const r = this.rp; r.t += dt; if (r.t >= this.rec.duration) { r.t = 0; this.rig.reset(); } this.rec.sample(r.t, r.cars, dt, s.track); cars = r.cars; this.hud.replayBar.value = String((r.t / Math.max(0.1, this.rec.duration)) * 1000); }
-    const focus = this.focusId(); let me = cars.get(focus) ?? (this.mode === 'lobby' ? s.cars.values().next().value : undefined); if (!me) return; const idle = this.mode === 'menu' || this.mode === 'lobby', cam = this.rig.cam, show = idle ? this.preview(this.mode === 'menu' ? { id: me.id, name: me.name, color: this.s.color, spec: getVehicleSpec(this.s.vehicle) } : me, w.track, dt) : null; if (show) { me = show.car; cars = new Map([[me.id, me]]); } this.rig.lookBack = this.input.lookBack; if ([...cars.values()].some((c) => c.parked && c !== me)) cars = new Map([...cars].filter(([, c]) => !c.parked || c === me)); if (show) this.rig.stage(show.st, dt); else this.rig.update(me, dt, false, cars.values()); this.shift(idle); if (this.rig.cutFlag) w.post.cut();
+    const focus = this.focusId(); let me = cars.get(focus) ?? (this.mode === 'lobby' ? s.cars.values().next().value : undefined); if (!me) return; const idle = this.mode === 'menu' || this.mode === 'lobby', cam = this.rig.cam, show = idle ? this.preview(this.mode === 'menu' ? { id: me.id, name: me.name, color: this.s.color, spec: getVehicleSpec(this.s.vehicle) } : me, w.track, dt) : null; if (show) { me = show.car; cars = new Map([[me.id, me]]); } this.rig.lookBack = this.input.lookBack; if ([...cars.values()].some((c) => c.parked && c !== me)) cars = new Map([...cars].filter(([, c]) => !c.parked || c === me)); this.room.screen(idle && !!show, this.ui.current === 'vehicle' || this.ui.current === 'lobby'); const tour = show && this.room.stage(show.st, w.track, dt); w.showcase = !!show; w.stageLight = !!tour; if (show) this.rig.stage(tour || show.st, dt); else this.rig.update(me, dt, false, cars.values()); this.shift(idle); if (this.rig.cutFlag) w.post.cut();
     this.renderer.info.reset(); w.render(cars, me.id, cam, this.rig.vel, dt, sdt); if (this.unveil && !--this.unveil) this.veil.hide(); this.cost += (performance.now() - t0 - this.cost) * 0.05;
     this.audio.scrape(w.scrape.slide, w.scrape.dist);
     if (this.mode === 'race' || this.mode === 'watch') {
@@ -205,7 +207,7 @@ export class Game {
   /** Desloca o enquadramento para a parte livre: ao lado do painel ou, no celular, acima dele. */
   private shift(idle: boolean) {
     const c = this.rig.cam, W = innerWidth, H = innerHeight, r = idle ? document.querySelector('#ui .panel.left, #ui .menu')?.getBoundingClientRect() : undefined, side = r && W - r.width > 260 ? r.width : 0, low = r && !side && r.top > 120 ? H - r.top : 0;
-    this.veil.inset(side); const z = low ? 1.9 : 1; // na faixa estreita do celular, mostra uma área maior para o carro caber inteiro
+    this.veil.inset(side); this.room.el.style.setProperty('--left', `${side}px`); this.room.aspect = (W - side) / (H - low * 0.6); const z = low ? 1.9 : 1; // na faixa estreita do celular, mostra uma área maior para o carro caber inteiro
     if (side || low) c.setViewOffset(W, H, -side / 2 - (W * (z - 1)) / 2, (low / 2) * z - (H * (z - 1)) / 2 + (low ? H * 0.05 : 0), W * z, H * z); else if (c.view?.enabled) c.clearViewOffset();
   }
 }

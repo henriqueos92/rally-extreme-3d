@@ -63,7 +63,7 @@ export class MeshKit {
       for (let i = 1; i + 1 < poly.length; i++) { const [a, b, c] = o.flip ? [poly[0], poly[i + 1], poly[i]] : [poly[0], poly[i], poly[i + 1]]; this.tri(a.p!, b.p!, c.p!, a.n!, b.n!, c.n!, uvf(a.u, a.v), uvf(b.u, b.v), uvf(c.u, c.v), o.look); }
       if (o.lip && cut.length === 2) {
         const [a, b] = cut, la = o.lip(a.p!, a.n!), lb = o.lip(b.p!, b.n!), A = a.p!, B = b.p!, C = A.map((x, i) => x + la[i]), D = B.map((x, i) => x + lb[i]);
-        const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]]; let n = [e1[1] * la[2] - e1[2] * la[1], e1[2] * la[0] - e1[0] * la[2], e1[0] * la[1] - e1[1] * la[0]]; const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map((x) => x / l); const m = n.map((x) => -x), z: P2 = [0.001, 0.001], K = o.lipLook ?? o.look;
+        const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]]; let n = [e1[1] * la[2] - e1[2] * la[1], e1[2] * la[0] - e1[0] * la[2], e1[0] * la[1] - e1[1] * la[0]]; const l = Math.hypot(n[0], n[1], n[2]) || 1; n = n.map((x) => x / l); const m = n.map((x) => -x), K = o.lipLook ?? o.look, z: P2 = la[3] && lb[3] ? uvf((a.u + b.u) / 2, (a.v + b.v) / 2) : [0.001, 0.001]; // 4º valor: dobra na cor da chapa, não no preto do canto da textura
         this.tri(A, C, B, m, m, m, z, z, z, K); this.tri(B, C, D, m, m, m, z, z, z, K); this.tri(A, B, C, n, n, n, z, z, z, K); this.tri(B, D, C, n, n, n, z, z, z, K);
       }
     };

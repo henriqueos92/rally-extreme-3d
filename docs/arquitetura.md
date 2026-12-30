@@ -23,6 +23,9 @@ tests/    unit, multiplayer (servidor real), performance (carga)
 - **Prévia da pista.** `trackLoader.ts` gera a pista em segundo plano (Web Worker) e `presentation.ts` diz onde o carro posa em cada uma. O pedido mais recente vence: trocar rápido não deixa a pista errada na tela.
 - **Monumentos e cidade.** `landmarks.ts` e `landmarksExtra.ts` constroem os volumes; `city.ts`, o mar, os cafés e a cidade até o horizonte. O que o carro alcança é sólido em `shared/landmarks.ts`; a cidade distante é só imagem.
 - **Imagens dos cartões.** Fotografadas pelo próprio jogo em `dev/world.html` (função `card()`), gravadas em `public/tracks/`.
+- **Uno Mille.** Geometria própria, gerada em `src/vehicles/uno*.ts` a partir de medidas públicas e de fotos usadas só para comparação; nenhum modelo de terceiros foi importado. `unoShape.ts` guarda o contorno e os recortes, e as demais partes (carroceria, rodas, escada, interior) saem dele. Física e colisores não mudaram.
+- **Níveis de detalhe do carro.** Cerca de 228 mil triângulos na garagem, na cabine e no próprio carro em qualidade alta; 49 mil na corrida; 7 mil de longe. Nome, cor, número e danos são os mesmos nos três.
+- **Garagem.** `showroom.ts` controla a câmera em volta do carro na escolha de veículo e na sala, sobre a pista escolhida.
 - **Pistas prontas no servidor.** O build grava as pistas em `server/dist/tracks`, e o servidor só as lê. Sem os arquivos, ele gera na hora.
 - **Banda.** 28 bytes por carro. Carros a menos de 160 m vão em todo envio; os demais, um a cada quatro.
 - **WebSocket sobre TCP.** Escolhido pela compatibilidade. Custo: uma perda de pacote segura os seguintes por cerca de 200 ms.

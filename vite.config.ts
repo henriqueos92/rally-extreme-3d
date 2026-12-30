@@ -6,8 +6,8 @@ const cards = (): Plugin => ({
   name: 'cartoes', apply: 'serve',
   configureServer(s) {
     s.middlewares.use('/__card', (req, res) => {
-      const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? ''; if (req.method !== 'POST' || !/^[a-z-]+$/.test(id)) { res.statusCode = 400; res.end(); return; }
-      const b: Buffer[] = []; req.on('data', (d: Buffer) => b.push(d)).on('end', () => { mkdirSync('public/tracks', { recursive: true }); const d = Buffer.concat(b); writeFileSync(`public/tracks/${id}.webp`, d); res.end(String(d.length)); });
+      const id = new URL(req.url ?? '', 'http://x').searchParams.get('id') ?? ''; if (req.method !== 'POST' || !/^[a-z0-9-]+$/.test(id)) { res.statusCode = 400; res.end(); return; }
+      const b: Buffer[] = []; req.on('data', (d: Buffer) => b.push(d)).on('end', () => { mkdirSync('public/tracks', { recursive: true }); const d = Buffer.concat(b); if (id.startsWith('shot-')) { mkdirSync('docs/uno', { recursive: true }); writeFileSync(`docs/uno/${id.slice(5)}.webp`, d); } else writeFileSync(`public/tracks/${id}.webp`, d); res.end(String(d.length)); });
     });
   },
 });
