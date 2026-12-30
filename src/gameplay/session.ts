@@ -51,7 +51,7 @@ export function deriveWheels(c: CarView, track: Track) {
     track.sample(bx, bz, g);
     const t = (by + uy * top - g.h) / Math.max(0.3, uy + ux * g.nx + uz * g.nz), k = s.travel + s.radius - t;
     c.contact[i] = k > 0; c.comp[i] = Math.max(0, Math.min(k, s.travel));
-    let b = 0; for (let m = 0; m < 5; m++) if (g.w[m] > b) { b = g.w[m]; c.surface[i] = m; }
+    let b = 0; for (let m = 0; m < 5; m++) if (g.w[m] > b) { b = g.w[m]; c.surface[i] = track.fx[m]; }
     c.wslip[i] = c.slip;
   }
 }

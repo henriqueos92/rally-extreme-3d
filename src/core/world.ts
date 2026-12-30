@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Track } from '../../shared/track';
 import { Props } from '../environments/props';
+import { City } from '../environments/city';
+import { ART, themeLook } from '../environments/theme';
 import { Terrain } from '../environments/terrain';
 import { Vegetation } from '../environments/vegetation';
 import type { CarView } from '../gameplay/session';
@@ -18,18 +20,18 @@ let noise: NoiseSet | null = null;
 
 /** Cena completa de uma pista: monta, atualiza e desenha. */
 export class World {
-  scene = new THREE.Scene(); light!: Lighting; terrain!: Terrain; veg!: Vegetation; props!: Props; fleet!: CarFleet; parts!: Particles; snow!: Snowfall; tires!: TireTracks; post!: PostProcessing; spot = new THREE.SpotLight(0xfff0d2, 0, 85, 0.60, 0.65, 1.3);
+  scene = new THREE.Scene(); light!: Lighting; terrain!: Terrain; veg!: Vegetation; props!: Props; city!: City; fleet!: CarFleet; parts!: Particles; snow!: Snowfall; tires!: TireTracks; post!: PostProcessing; spot = new THREE.SpotLight(0xfff0d2, 0, 85, 0.60, 0.65, 1.3);
   private refl: THREE.WebGLRenderTarget | null = null; private vcam = new THREE.PerspectiveCamera(); private hv: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private hd = new THREE.Vector3(); private lastV = new Map<number, THREE.Vector3>(); impact: ((c: CarView, power: number) => void) | null = null; crash: ((x: number, z: number, power: number) => void) | null = null; /** Raspão mais forte perto da câmera neste quadro. */ scrape = { slide: 0, dist: 99 }; readonly contacts = new Contacts(); reflecting = false;
   private constructor(private r: THREE.WebGLRenderer, public track: Track, public q: Quality) {}
   static async create(r: THREE.WebGLRenderer, track: Track, weather: string, q: Quality, progress: (p: number, t: string) => void) {
-    installFog(); const w = new World(r, track, q), step = async (p: number, t: string) => { progress(p, t); await new Promise((f) => setTimeout(f, 16)); };
-    await step(0.05, 'Congelando o lago'); noise ??= makeNoise();
-    await step(0.18, 'Acendendo o sol de inverno'); w.light = new Lighting(r, w.scene, weather); w.tires = new TireTracks(q.tire);
-    await step(0.28, 'Espalhando neve na serra'); w.terrain = new Terrain(track, noise, w.light.look, w.light.sunDir, w.tires, q.terrain); w.scene.add(w.terrain.group);
-    await step(0.55, 'Plantando pinheiros'); w.veg = new Vegetation(r, track, w.light.sunDir, w.scene); w.veg.wind.value = 0.35 + w.light.look.wind * 0.16; w.scene.add(w.veg.group);
-    await step(0.68, 'Chamando a torcida'); w.props = new Props(track, noise, w.light.look.lights); w.scene.add(w.props.group);
-    await step(0.78, 'Amarrando as escadas'); w.fleet = new CarFleet(noise, q.physical, q.tex); w.fleet.lights = w.light.look.lights; w.fleet.snow = 0.4 + w.light.look.snow * 0.6; w.scene.add(w.fleet.group);
-    w.parts = new Particles(PARTICLE_MAX, w.light, track); w.snow = new Snowfall(w.light, w.light.look.wind, w.light.look.snow); w.scene.add(w.parts.mesh, w.snow.mesh); w.scene.add(w.spot, w.spot.target); w.post = new PostProcessing(r, q, w.light); w.applyQuality(q); return w;
+    installFog(); const w = new World(r, track, q), art = ART[track.theme], look = themeLook(track.theme, weather), step = async (p: number, t: string) => { progress(p, t); await new Promise((f) => setTimeout(f, 16)); };
+    await step(0.05, art.steps[0]); noise ??= makeNoise();
+    await step(0.18, art.steps[1]); w.light = new Lighting(r, w.scene, look); w.tires = new TireTracks(q.tire);
+    await step(0.28, art.steps[2]); w.terrain = new Terrain(track, noise, w.light.look, w.light.sunDir, w.tires, q.terrain); w.scene.add(w.terrain.group);
+    await step(0.55, art.steps[3]); w.veg = new Vegetation(r, track, w.light.sunDir, w.scene); w.veg.wind.value = 0.35 + w.light.look.wind * 0.16; w.scene.add(w.veg.group);
+    await step(0.68, art.steps[4]); w.props = new Props(track, noise, w.light.look.lights); w.scene.add(w.props.group); w.city = new City(track, w.props, noise, w.light.look.lights); w.scene.add(w.city.group);
+    await step(0.78, 'Amarrando as escadas'); w.fleet = new CarFleet(noise, q.physical, q.tex); w.fleet.lights = w.light.look.lights; w.fleet.snow = track.theme === 'neve' ? 0.4 + w.light.look.snow * 0.6 : track.theme === 'cidade' ? 0.18 + (look.wet ?? 0) * 0.3 : 0.5 + look.snow * 0.4; w.fleet.grimeColor.value.setRGB(art.grime[0], art.grime[1], art.grime[2], THREE.LinearSRGBColorSpace); w.scene.add(w.fleet.group);
+    w.parts = new Particles(PARTICLE_MAX, w.light, track, look.wet ? [0.52, 0.56, 0.60] : art.puff, look.wet ? [0.45, 0.46, 0.46] : art.dust); w.snow = new Snowfall(w.light, w.light.look.wind, w.light.look.snow, art.fall); w.scene.add(w.parts.mesh, w.snow.mesh); w.scene.add(w.spot, w.spot.target); w.post = new PostProcessing(r, q, w.light); w.applyQuality(q); return w;
   }
   applyQuality(q: Quality) {
     this.q = q; this.light.setShadow(q.shadow, q.shadowFar, true); this.veg.near = q.near; this.veg.mid = q.mid; this.veg.far = q.far; this.veg.density = q.density; this.veg.setShadows(q.midShadow); this.terrain.lodBias = 1 / Math.max(0.5, q.lod); this.fleet.lodScale = q.lod; this.fleet.setCastLod(q.lod < 0.8 ? 1 : 2); this.parts.budget = Math.min(1, q.particles / PARTICLE_MAX); this.snow.setQuality(q.snow); this.props.setDetail(q.crowdShadow); this.post.setOptions(q);
@@ -41,7 +43,7 @@ export class World {
 
   render(cars: Map<number, CarView>, localId: number, cam: THREE.PerspectiveCamera, camVel: THREE.Vector3, dt: number, sdt: number) {
     const { r } = this, me = cars.get(localId), fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    this.light.time.value += sdt; this.terrain.update(cam.position); this.veg.update(cam, fr, sdt); this.props.update(sdt, cam.position);
+    this.light.time.value += sdt; this.terrain.update(cam.position); this.veg.update(cam, fr, sdt); this.props.update(sdt, cam.position); this.city.update(sdt);
     const touching = new Set<number>(); this.scrape.slide = 0;
     for (const t of this.contacts.update([...cars.values()], cam.position, sdt)) {
       touching.add(t.a.id).add(t.b.id); const d = Math.hypot(t.x - cam.position.x, t.z - cam.position.z), vx = (t.a.vx + t.b.vx) / 2, vz = (t.a.vz + t.b.vz) / 2;
@@ -68,6 +70,6 @@ export class World {
     (u.uReflM.value as THREE.Matrix4).set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse);
     const a = this.r.shadowMap.autoUpdate, hide = [this.snow.mesh, this.parts.mesh], vis = hide.map((m) => m.visible); hide.forEach((m) => (m.visible = false)); u.uRefl.value = 0; u.tRefl.value = null; this.r.shadowMap.autoUpdate = false; this.r.setRenderTarget(this.refl); this.r.clear(); this.r.render(this.scene, v); this.r.setRenderTarget(null); this.r.shadowMap.autoUpdate = a; hide.forEach((m, i) => (m.visible = vis[i])); u.tRefl.value = this.refl.texture; u.uRefl.value = 1 - THREE.MathUtils.smoothstep(d, 110, 170); this.reflecting = true;
   }
-  dispose() { this.light.dispose(); this.terrain.dispose(); this.veg.dispose(); this.props.dispose(); this.fleet.dispose(); this.parts.dispose(); this.snow.dispose(); this.tires.dispose(); this.post.dispose(); this.refl?.dispose(); this.spot.dispose(); this.scene.clear(); }
+  dispose() { this.light.dispose(); this.terrain.dispose(); this.veg.dispose(); this.props.dispose(); this.city.dispose(); this.fleet.dispose(); this.parts.dispose(); this.snow.dispose(); this.tires.dispose(); this.post.dispose(); this.refl?.dispose(); this.spot.dispose(); this.scene.clear(); }
 }
 const PARTICLE_MAX = 3600;

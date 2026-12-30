@@ -1,5 +1,4 @@
 import { clamp, valueNoise } from './math';
-import { SURFACES } from './surfaces';
 import type { Track } from './track';
 import type { CarInput, Vehicle } from './vehicle';
 
@@ -30,7 +29,7 @@ export class RacingLine {
       const ax = X(i) - X(i - 8), az = Z(i) - Z(i - 8), bx = X(i + 8) - X(i), bz = Z(i + 8) - Z(i);
       let d = Math.atan2(bx, bz) - Math.atan2(ax, az); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
       this.k[i] = d / Math.max(4, (Math.hypot(ax, az) + Math.hypot(bx, bz)) / 2);
-      this.limit[i] = SURFACES[track.surf[i]].mu * 9.81 / Math.max(Math.abs(this.k[i]), 0.002);
+      this.limit[i] = track.surfaces[track.surf[i]].mu * 9.81 / Math.max(Math.abs(this.k[i]), 0.002);
     }
     // cristas: reduz a velocidade onde o perfil é muito convexo
     for (let i = 0; i < n; i++) {

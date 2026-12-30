@@ -36,9 +36,13 @@ export function createWorld(R: Rapier, track: Track) {
   for (const r of track.rocks) if (r.solid) add(R.ColliderDesc.ball(r.r * 0.86).setTranslation(r.x, r.y + r.r * 0.2, r.z).setFriction(0.4));
   for (const b of track.barriers) add(R.ColliderDesc.cuboid(0.12, 0.75, b.len / 2).setTranslation(b.x, b.y + 0.5, b.z)
     .setRotation({ x: 0, y: Math.sin(b.yaw / 2), z: 0, w: Math.cos(b.yaw / 2) }).setFriction(0.12).setRestitution(0.2));
+  for (const b of track.solids) {
+    const [x, , z] = [b.x, 0, b.z], q = { x: 0, y: Math.sin(b.yaw / 2), z: 0, w: Math.cos(b.yaw / 2) };
+    if (b.tip) { const y = -b.hy, p = new Float32Array([-b.hx, y, -b.hz, b.hx, y, -b.hz, b.hx, y, b.hz, -b.hx, y, b.hz, 0, b.hy, 0]); add(R.ColliderDesc.convexHull(p)!.setTranslation(x, b.y + b.hy, z).setRotation(q).setFriction(0.3)); }
+    else if (Math.abs(track.lateral[Math.round((z + WORLD_SIZE / 2) / CELL) * V + Math.round((x + WORLD_SIZE / 2) / CELL)]) < 61.9 || b.hx > 20 || b.hz > 20) add(R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(x, b.y + b.hy, z).setRotation(q).setFriction(0.25).setRestitution(0.08));
+  }
   for (const p of track.props) if (p.type === 'chalet') add(R.ColliderDesc.cuboid(5.2, 4, 4.2).setTranslation(p.x, p.y + 3, p.z)
     .setRotation({ x: 0, y: Math.sin(p.yaw / 2), z: 0, w: Math.cos(p.yaw / 2) }));
-  void CELL;
   return world;
 }
 
@@ -144,7 +148,7 @@ export class RaceSim {
   /** Recupera carros que saíram do mundo ou divergiram numericamente. */
   private guard(c: Car) {
     const p = c.vehicle.p, lim = WORLD_SIZE / 2 - 12;
-    if (!Number.isFinite(p.x + p.y + p.z) || Math.abs(p.x) > lim || Math.abs(p.z) > lim || p.y < this.track.heightAt(p.x, p.z) - 3) this.respawn(c);
+    if (!Number.isFinite(p.x + p.y + p.z) || Math.abs(p.x) > lim || Math.abs(p.z) > lim || p.y < (this.track.def.river?.level ?? -1e9) || p.y < this.track.heightAt(p.x, p.z) - 3) this.respawn(c);
   }
 
   private progressCar(c: Car) {

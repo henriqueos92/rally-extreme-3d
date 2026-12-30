@@ -3,13 +3,14 @@ import { matchMaker, Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { MAX_PLAYERS, PROTOCOL_VERSION } from '../../shared/config';
 import { TRACKS } from '../../shared/tracks';
-import { getTrack, RaceRoom, roomMetrics } from './raceRoom';
+import { RaceRoom, roomMetrics } from './raceRoom';
+import { getTrack } from './trackStore';
 
 const port = Number(process.env.PORT) || 2567;
 const origins = (process.env.ALLOWED_ORIGINS ?? '*').split(',').map((s) => s.trim());
 
 await RAPIER.init();
-for (const t of TRACKS) getTrack(t.id); // aquece o cache antes de aceitar conexões
+getTrack(TRACKS[0].id); // aquece o cache antes de aceitar conexões
 
 const cors = (origin?: string) => (origins.includes('*') ? '*' : origin && origins.includes(origin) ? origin : origins[0]);
 

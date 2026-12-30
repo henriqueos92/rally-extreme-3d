@@ -2,7 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { DT } from './config';
 import { CRUSH, SHELL } from './contact';
 import { clamp, valueNoise } from './math';
-import { POWDER, SURFACES } from './surfaces';
+import { POWDER } from './surfaces';
 import { newGroundSample, type Track } from './track';
 
 export type Rapier = typeof RAPIER;
@@ -179,6 +179,7 @@ export class Vehicle {
     }
     const axleT = eng * ratio * 0.9;
 
+    const SF = this.track.surfaces;
     let Fx = 0, Fy = 0, Fz = 0, Tx = 0, Ty = 0, Tz = 0;
     const hb = s.wheelBase / 2, ht = s.trackW / 2;
     const stat = (s.mass * 9.81) / 4 / s.spring, top = R + s.travel - stat;
@@ -187,7 +188,7 @@ export class Vehicle {
       const wh = W[i], ox = i % 2 === 0 ? ht : -ht, oz = i < 2 ? hb : -hb;
       const ax = p.x + lx * ox + ux * top + fx * oz, ay = p.y + ly * ox + uy * top + fy * oz, az = p.z + lz * ox + uz * top + fz * oz;
       const g = this.track.sample(ax - ux * top, az - uz * top, gs);
-      let bmp = 0; for (let m = 0; m < 5; m++) bmp += g.w[m] * SURFACES[m].bump;
+      let bmp = 0; for (let m = 0; m < 5; m++) bmp += g.w[m] * SF[m].bump;
       const gh = g.h + (valueNoise((ax - ux * top) * 0.9, (az - uz * top) * 0.9, 991) - 0.5) * 2 * bmp;
       const un = ux * g.nx + uy * g.ny + uz * g.nz;
       wh.grounded = false; wh.load = 0;
@@ -200,7 +201,7 @@ export class Vehicle {
       wh.cx = cx; wh.cy = cy; wh.cz = cz;
       // atrito local
       let mu = 0, kp = 0, ap = 0, sl = 0, rl = 0, dr = 0, bw = 0;
-      for (let m = 0; m < 5; m++) { const S = SURFACES[m], f = g.w[m]; mu += f * S.mu; kp += f * S.kPeak; ap += f * S.aPeak; sl += f * S.slide; rl += f * S.roll; dr += f * S.drag; if (f > bw) { bw = f; wh.surface = m; } }
+      for (let m = 0; m < 5; m++) { const S = SF[m], f = g.w[m]; mu += f * S.mu; kp += f * S.kPeak; ap += f * S.aPeak; sl += f * S.slide; rl += f * S.roll; dr += f * S.drag; if (f > bw) { bw = f; wh.surface = this.track.fx[m]; } }
       mu *= s.grip;
       const rx = cx - cgx, ry = cy - cgy, rz = cz - cgz;
       const pvx = v.x + w.y * rz - w.z * ry, pvy = v.y + w.z * rx - w.x * rz, pvz = v.z + w.x * ry - w.y * rx;

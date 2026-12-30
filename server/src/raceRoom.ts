@@ -4,10 +4,11 @@ import { performance } from 'node:perf_hooks';
 import { DEFAULT_SNAPSHOT_RATE, MAX_PLAYERS, PROTOCOL_VERSION, REOPEN_SECONDS, TICK_RATE } from '../../shared/config';
 import { CAR_BYTES, CODE_CHARS, decodeInputs, encodeCar, encodeSnapshot, MSG, sanitizeName } from '../../shared/protocol';
 import { type Car, RaceSim } from '../../shared/race';
-import { Track } from '../../shared/track';
-import { getTrackDef } from '../../shared/tracks';
+import type { Track } from '../../shared/track';
 import { STATE_FLOATS } from '../../shared/vehicle';
 import { InputBuffer } from './inputBuffer';
+import { getTrackDef } from '../../shared/tracks';
+import { getTrack } from './trackStore';
 import { PlayerState, RaceState } from './state';
 import { RateLimiter, validColor, validLaps, validTrack, validVehicle, validWeather } from './validation';
 
@@ -15,10 +16,6 @@ const env = (k: string, d: number, a: number, b: number) => { const v = Number(p
 export const SNAPSHOT_RATE = env('SNAPSHOT_RATE', DEFAULT_SNAPSHOT_RATE, 10, 30);
 const RECONNECT_SECONDS = env('RECONNECT_SECONDS', 25, 5, 120);
 const NEAR = 160, FAR_EVERY = 4;
-
-/** Pistas são imutáveis: uma única instância por processo serve a todas as salas. */
-const trackCache = new Map<string, Track>();
-export const getTrack = (id: string) => { let t = trackCache.get(id); if (!t) trackCache.set(id, (t = new Track(getTrackDef(id)))); return t; };
 
 /** `car` é nulo para quem entrou com a prova em andamento e só assiste. */
 interface Session { client: Client; id: number; car: Car | null; buf: InputBuffer; limit: RateLimiter; ctl: RateLimiter; bad: number }

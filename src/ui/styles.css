@@ -68,3 +68,4 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .h-grace { top: 158px; left: 50%; transform: translateX(-50%); background: var(--yellow); color: var(--ink); font-weight: 700; font-size: 20px; padding: 3px 14px 5px; text-shadow: none; white-space: nowrap; }
 .h-watch > div { min-width: 190px; text-align: center; line-height: 1.1; } .h-watch span { display: block; font-size: 16.5px; } .h-watch b { font: italic 800 28px/1.1 'Barlow Condensed', sans-serif; } .h-watch { justify-content: center; flex-wrap: wrap; }
 .watching .h-prog { display: none; } .watching .h-speed { bottom: 104px; }
+.stack { display: grid; gap: 18px; }

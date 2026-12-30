@@ -6,6 +6,8 @@ export interface WeatherLook {
   cover: number; fog: [number, number, number]; fogD: number; snow: number; wind: number; exposure: number; vol: number;
   /** Temperatura (− frio, + quente), contraste e saturação da correção de cor. */
   temp: number; contrast: number; sat: number; lights: boolean; env: number;
+  /** Piso molhado (0 a 1) e cor da luz que volta do chão. */
+  wet?: number; ground?: [number, number, number];
 }
 export const WEATHER: Record<string, WeatherLook> = {
   limpo: { sun: [1, 0.86, 0.68], sunI: 5.2, elev: 21, zenith: [0.075, 0.19, 0.46], horizon: [0.50, 0.66, 0.86], cover: 0.38, fog: [0.50, 0.62, 0.78], fogD: 0.00075, snow: 0.05, wind: 1.5, exposure: 0.66, vol: 0.55, temp: 0.03, contrast: 1.08, sat: 1.08, lights: false, env: 1.12 },
@@ -56,8 +58,8 @@ vec3 sky(vec3 d, float sunDisc){
 
 export class Lighting {
   sun: SunLight; dome: THREE.Mesh; look: WeatherLook; sunDir: THREE.Vector3; envRT: THREE.WebGLRenderTarget; time: { value: number };
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, weather: string) {
-    const L = (this.look = WEATHER[weather] ?? WEATHER.limpo); this.sunDir = sunDirection(L.elev);
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, look: WeatherLook) {
+    const L = (this.look = look); this.sunDir = sunDirection(L.elev);
     const c3 = (a: number[]) => new THREE.Color(a[0], a[1], a[2]);
     const u = { uSunDir: { value: this.sunDir }, uSunCol: { value: c3(L.sun) }, uZenith: { value: c3(L.zenith) }, uHorizon: { value: c3(L.horizon) }, uFog: { value: c3(L.fog) }, uCover: { value: L.cover }, uSunI: { value: L.sunI }, uTime: (this.time = { value: 40 }) };
     const mk = (disc: number, ground: string) => new THREE.ShaderMaterial({
@@ -67,7 +69,7 @@ export class Lighting {
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), mk(1, '')); this.dome.frustumCulled = false; this.dome.renderOrder = 5; scene.add(this.dome);
     // HDRI procedural: céu + rebatimento da neve no hemisfério inferior, pré-filtrado (PMREM)
-    const s2 = new THREE.Scene(), bounce = `vec3 gr = (uHorizon*0.55 + uSunCol*uSunI*0.055*(1.0-uCover*0.6)); c = mix(c, gr*vec3(0.86,0.93,1.0), smoothstep(0.02, -0.10, d.y));`;
+    const s2 = new THREE.Scene(), bounce = `vec3 gr = (uHorizon*0.55 + uSunCol*uSunI*0.055*(1.0-uCover*0.6)); c = mix(c, gr*vec3(${(L.ground ?? [0.86, 0.93, 1.0]).map((v) => v.toFixed(3)).join(',')}), smoothstep(0.02, -0.10, d.y));`;
     const m2 = mk(0, bounce); s2.add(new THREE.Mesh(this.dome.geometry, m2)); const pm = new THREE.PMREMGenerator(renderer); this.envRT = pm.fromScene(s2, 0, 0.1, 10); pm.dispose(); m2.dispose();
     scene.environment = this.envRT.texture; scene.environmentIntensity = L.env; scene.fog = new THREE.FogExp2(c3(L.fog).getHex(THREE.LinearSRGBColorSpace), L.fogD); (scene.fog as THREE.FogExp2).color.copy(c3(L.fog));
     this.sun = new SunLight(c3(L.sun), L.sunI); this.sun.position.copy(this.sunDir); scene.add(this.sun);
