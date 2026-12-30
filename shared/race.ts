@@ -34,8 +34,11 @@ export function createWorld(R: Rapier, track: Track) {
   add(R.ColliderDesc.heightfield(GRID, GRID, h, { x: WORLD_SIZE, y: 1, z: WORLD_SIZE }).setFriction(0.35));
   for (const t of track.trees) if (t.solid) add(R.ColliderDesc.cylinder(1.6, t.r + 0.05).setTranslation(t.x, t.y + 1.5, t.z).setFriction(0.3).setRestitution(0.15));
   for (const r of track.rocks) if (r.solid) add(R.ColliderDesc.ball(r.r * 0.86).setTranslation(r.x, r.y + r.r * 0.2, r.z).setFriction(0.4));
-  for (const b of track.barriers) add(R.ColliderDesc.cuboid(0.12, 0.75, b.len / 2).setTranslation(b.x, b.y + 0.5, b.z)
-    .setRotation({ x: 0, y: Math.sin(b.yaw / 2), z: 0, w: Math.cos(b.yaw / 2) }).setFriction(0.12).setRestitution(0.2));
+  // pontas em cunha que entram na peça vizinha: numa emenda reta o carro enroscaria ao passar de raspão
+  for (const b of track.barriers) {
+    const z = b.len / 2, p: number[] = []; for (const y of [-0.75, 0.75]) for (const e of [-1, 1]) p.push(-0.12, y, e * (z - 0.25), 0.12, y, e * (z - 0.25), 0, y, e * (z + 0.45));
+    add(R.ColliderDesc.convexHull(new Float32Array(p))!.setTranslation(b.x, b.y + 0.5, b.z).setRotation({ x: 0, y: Math.sin(b.yaw / 2), z: 0, w: Math.cos(b.yaw / 2) }).setFriction(0.12).setRestitution(0.2));
+  }
   for (const b of track.solids) {
     const [x, , z] = [b.x, 0, b.z], q = { x: 0, y: Math.sin(b.yaw / 2), z: 0, w: Math.cos(b.yaw / 2) };
     if (b.tip) { const y = -b.hy, p = new Float32Array([-b.hx, y, -b.hz, b.hx, y, -b.hz, b.hx, y, b.hz, -b.hx, y, b.hz, 0, b.hy, 0]); add(R.ColliderDesc.convexHull(p)!.setTranslation(x, b.y + b.hy, z).setRotation(q).setFriction(0.3)); }
