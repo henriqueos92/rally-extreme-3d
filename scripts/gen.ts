@@ -1,0 +1,3 @@
+/** Tempo de geração de cada pista e assinatura do resultado (para conferir que uma otimização não muda nada). */
+import { createHash } from 'node:crypto'; import { Track } from '../shared/track'; import { TRACKS } from '../shared/tracks';
+for (const d of TRACKS) { if (process.argv[2] && d.id !== process.argv[2]) continue; const t0 = performance.now(), t = new Track(d), ms = performance.now() - t0, h = createHash('sha1'); h.update(new Uint8Array(t.heights.buffer)).update(t.mask).update(JSON.stringify([t.trees, t.rocks, t.solids, t.props, t.barriers, t.buildings])); console.log(d.id, Math.round(ms), 'ms', h.digest('hex').slice(0, 12)); }

@@ -24,8 +24,10 @@ export class NetworkManager {
     }
   }
   async list(): Promise<RoomInfo[]> { return (await fetch(`${this.http}/rooms`, { signal: AbortSignal.timeout(6000) })).json(); }
-  create(o: JoinInfo & { private: boolean; track: string; laps: number; weather: string }): Promise<Room> { return this.client.create('race', { ...o, v: PROTOCOL_VERSION }); }
-  join(code: string, o: JoinInfo): Promise<Room> { return this.client.joinById(code, { ...o, v: PROTOCOL_VERSION }); }
+  create(o: JoinInfo & { private: boolean; track: string; laps: number; weather: string }): Promise<Room> { return this.again(() => this.client.create('race', { ...o, v: PROTOCOL_VERSION })); }
+  join(code: string, o: JoinInfo): Promise<Room> { return this.again(() => this.client.joinById(code, { ...o, v: PROTOCOL_VERSION })); }
+  /** O pedido nem chegou ao servidor (rede oscilou, conexão reaproveitada já fechada): tenta mais uma vez. Recusas do servidor passam direto. */
+  private async again<T>(f: () => Promise<T>): Promise<T> { try { return await f(); } catch (e) { if (!/fetch|network|load failed/i.test(String((e as Error)?.message))) throw e; await new Promise((r) => setTimeout(r, 400)); return f(); } }
   /** Retoma a vaga guardada; o servidor pode ainda não ter percebido a queda, por isso insiste um pouco. */
   async resume(token: string): Promise<Room> { for (let i = 0; ; i++) try { return await this.client.reconnect(token); } catch (e) { if (i >= 3) throw e; await new Promise((r) => setTimeout(r, 700)); } }
   /** Prefere uma sala que ainda não largou; sem nenhuma, abre outra. */

@@ -60,6 +60,7 @@ export class Track {
     this.placeLandmarks();
     this.buildTerrain();
     this.buildObjects();
+    this.grid.clear(); this.indexed = 0; // só serve durante a geração; refeito sob demanda
   }
 
   private buildSpline() {
@@ -204,8 +205,9 @@ export class Track {
         }
       }
     }
-    const H = this.heights;
+    const H = this.heights; let by: Placed[] = [];
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
+      if (i % 64 === 0) { const x0 = (i + 32) * CELL - HALF, z0 = j * CELL - HALF; by = this.landmarks.filter((p) => Math.abs(x0 - p.x) < 175 + 33 * CELL && Math.abs(z0 - p.z) < 175); } // só os monumentos desta faixa
       const q = j * V + i, x = i * CELL - HALF, z = j * CELL - HALF;
       const gx = (i / GRID) * (C - 1), gz = (j / GRID) * (C - 1), ix = Math.min(C - 2, gx | 0), iz = Math.min(C - 2, gz | 0), fx = gx - ix, fz = gz - iz, o = iz * C + ix;
       const base = (coarse[o] * (1 - fx) + coarse[o + 1] * fx) * (1 - fz) + (coarse[o + C] * (1 - fx) + coarse[o + C + 1] * fx) * fz;
@@ -240,10 +242,10 @@ export class Track {
       if (def.lake) nat = lerp(def.lake.level, Math.max(nat, def.lake.level + Math.min(lv - 1, 0.5) * 7), smoothstep(1.0, 1.55, lv));
       const e = dist - hw; let [cw, ch] = k0 >= 0 ? this.canyon(s / n) : [0, 0];
       // o cânion se abre diante de Petra
-      for (const p of this.landmarks) if (p.type === 'petra' && Math.abs(x - p.x) < 110 && Math.abs(z - p.z) < 110) { const c = Math.cos(p.yaw), q = Math.sin(p.yaw), dx = x - p.x, dz = z - p.z, u = Math.abs(dx * c - dz * q), v = dx * q + dz * c; if (v > -6 && v < 85) { const o = smoothstep(27, 41, u); cw *= o; nat = lerp(lerp(p.y, nat, o), nat, smoothstep(55, 85, v)); } }
+      for (const p of by) if (p.type === 'petra' && Math.abs(x - p.x) < 110 && Math.abs(z - p.z) < 110) { const c = Math.cos(p.yaw), q = Math.sin(p.yaw), dx = x - p.x, dz = z - p.z, u = Math.abs(dx * c - dz * q), v = dx * q + dz * c; if (v > -6 && v < 85) { const o = smoothstep(27, 41, u); cw *= o; nat = lerp(lerp(p.y, nat, o), nat, smoothstep(55, 85, v)); } }
       if (cw > 0) { const q1 = valueNoise(x * 0.05, z * 0.05, seed + 61), top = yr + ch * cw * (0.62 + 0.5 * q1 + 0.25 * valueNoise(x * 0.17, z * 0.17, seed + 62)); nat = Math.max(nat, lerp(top, nat, smoothstep(34, 60, e))); }
       const rd0 = river ? this.riverDist(x, z) : 1e9; let pad = 99, padKind = '';
-      for (const p of this.landmarks) {
+      for (const p of by) {
         if (p.type === 'sao-pedro') { const c = Math.cos(p.yaw), q = Math.sin(p.yaw), dx = x - p.x, dz = z - p.z, d = (Math.hypot((dx * c - dz * q) / 66, (dx * q + dz * c - 112) / 60) - 1) * 60; if (d < 5 && rd0 > 40) { pad = Math.min(pad, Math.max(0, d)); padKind = 'pedra'; } } const kind = LANDMARKS[p.type].pad; if (!kind || Math.abs(x - p.x) > 170 || Math.abs(z - p.z) > 170) continue; const d = this.landmarkDist(p, x, z); if (d < 24) nat = lerp(p.y, nat, smoothstep(2, 24, d)); if (d < pad) { pad = d; padKind = kind; } }
       const rd = rd0, bridge = river ? rd < river.half + 5 : false;
       if (river && rd < river.half + 4) nat = lerp(river.level - 3, nat, smoothstep(river.half - 1, river.half + 2.4, rd));
@@ -452,8 +454,13 @@ export class Track {
 
   // ---------- cidade e monumentos ----------
   /** Há algo sólido (prédio ou monumento) a menos de `m` metros? */
+  private grid = new Map<number, Track['solids']>(); private indexed = 0;
+  /** `m` vai até 3 m: é a folga prevista no índice. */
   solidAt(x: number, z: number, m: number) {
-    for (const b of this.solids) { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; if (Math.abs(dx * c - dz * s) < b.hx + m && Math.abs(dx * s + dz * c) < b.hz + m) return true; }
+    // índice por célula de 32 m, completado conforme novos sólidos entram na lista
+    const C = 32, key = (a: number, b: number) => (a + 64) * 256 + b + 64;
+    for (; this.indexed < this.solids.length; this.indexed++) { const b = this.solids[this.indexed], R = Math.hypot(b.hx, b.hz) + 5; for (let i = Math.floor((b.x - R) / C); i <= Math.floor((b.x + R) / C); i++) for (let j = Math.floor((b.z - R) / C); j <= Math.floor((b.z + R) / C); j++) { const k = key(i, j), l = this.grid.get(k); if (l) l.push(b); else this.grid.set(k, [b]); } }
+    for (const b of this.grid.get(key(Math.floor(x / C), Math.floor(z / C))) ?? []) { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; if (Math.abs(dx * c - dz * s) < b.hx + m && Math.abs(dx * s + dz * c) < b.hz + m) return true; }
     return false;
   }
   private placeSolids() {

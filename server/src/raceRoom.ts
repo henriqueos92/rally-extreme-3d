@@ -117,18 +117,18 @@ export class RaceRoom extends Room<{ state: RaceState }> {
   onDrop(client: Client, code?: number) {
     if (code === KICKED) return; // expulso: a vaga não fica guardada
     const p = this.state.players.get(client.sessionId), s = this.sessions.get(client.sessionId); if (!p || !s) return;
-    p.connected = false; s.buf.reset(); if (s.car) this.sim.drop(s.car.id); this.pickHost(); this.broadcast('info', { k: 'drop', name: p.name });
+    p.connected = false; s.buf.reset(); if (s.car) this.sim.drop(s.car.id); if (this.state.host === client.sessionId) this.lent ||= client.sessionId; this.pickHost(); this.broadcast('info', { k: 'drop', name: p.name });
     void this.allowReconnection(client, RECONNECT_SECONDS);
   }
   onReconnect(client: Client) {
     const p = this.state.players.get(client.sessionId), s = this.sessions.get(client.sessionId); if (!p || !s) return;
-    p.connected = true; s.client = client; s.buf.reset(); if (s.car) this.sim.comeBack(s.car.id); this.pickHost();
+    p.connected = true; s.client = client; s.buf.reset(); if (s.car) this.sim.comeBack(s.car.id); if (this.lent === client.sessionId) { this.lent = ''; this.setHost(client.sessionId); } this.pickHost();
     client.send('welcome', { id: s.id, tick: this.sim.tick, snapshotRate: SNAPSHOT_RATE, tickRate: TICK_RATE, resumed: true });
     this.broadcast('info', { k: 'back', name: p.name }, { except: client });
   }
   onLeave(client: Client) {
     const p = this.state.players.get(client.sessionId), s = this.sessions.get(client.sessionId);
-    this.sessions.delete(client.sessionId);
+    this.sessions.delete(client.sessionId); if (this.lent === client.sessionId) this.lent = '';
     if (s?.car && p && this.sim.phase !== 'grid') { this.sim.abandon(s.car.id); this.absent.set(client.sessionId, s.car); p.gone = true; p.connected = false; p.ready = false; }
     else { if (s?.car) this.sim.removeCar(s.car.id); this.state.players.delete(client.sessionId); }
     this.pickHost(); this.syncState();
@@ -136,10 +136,13 @@ export class RaceRoom extends Room<{ state: RaceState }> {
   }
   onDispose() { roomMetrics.delete(this.roomId); this.sim.dispose(); }
 
+  /** Anfitrião que caiu e ainda pode voltar: o substituto só guarda o lugar. */
+  private lent = '';
+  private setHost(id: string) { if (this.state.host === id) return; this.state.host = id; const { name } = this.state.players.get(id)!; this.publish(name); this.broadcast('info', { k: 'host', name }); }
   private pickHost() {
     const h = this.state.players.get(this.state.host); if (h?.connected) return;
     let next = ''; this.state.players.forEach((p, k) => { if (!next && p.connected) next = k; });
-    if (next && next !== this.state.host) { this.state.host = next; const { name } = this.state.players.get(next)!; this.publish(name); this.broadcast('info', { k: 'host', name }); }
+    if (next) this.setHost(next);
   }
   private backToLobby() {
     if (!this.life.go('WAITING', this.sim.tick)) return;

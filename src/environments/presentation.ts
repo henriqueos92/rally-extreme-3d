@@ -21,7 +21,7 @@ export const PRESENTATION: Record<string, Presentation> = {
   'vale-do-gelo': { at: 0.42, lat: -2, face: [240, -170], label: 'Vale e lago', off: 0.1, r: 6.4, h: 1.25, fov: 42, look: 1.3, turn: -0.62 },
   paris: { at: 0.76, lat: 0, face: 'eiffel', label: 'Torre Eiffel', off: 0.12, r: 7, h: 0.85, fov: 50, look: 2.6, turn: 0.62 },
   roma: { at: 0.17, lat: 0, face: 'coliseu', label: 'Coliseu', off: 0.1, r: 7, h: 1.0, fov: 48, look: 2.0, turn: 0.62 },
-  deserto: { at: 0.9, lat: 0, face: 'piramide', label: 'Pirâmides de Gizé', off: 0.1, r: 6.6, h: 1.0, fov: 44, look: 1.9, turn: 0.62 },
+  deserto: { at: 0.305, lat: 0, face: 'piramide', label: 'Pirâmides de Gizé', off: 0.14, r: 6.6, h: 1.0, fov: 44, look: 1.9, turn: 0.62 },
 };
 export interface Stage { x: number; y: number; z: number; yaw: number; cam: { x: number; y: number; z: number }; look: { x: number; y: number; z: number }; fov: number }
 

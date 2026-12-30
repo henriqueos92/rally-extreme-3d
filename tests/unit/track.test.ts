@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { newGroundSample, Track } from '../../shared/track';
 import { TRACKS } from '../../shared/tracks';
+import { stageOf } from '../../src/environments/presentation';
 import { pack, unpack } from '../../server/src/trackStore';
 describe.each(TRACKS)('pista $name', (def) => {
   let t: Track; beforeAll(() => { t = new Track(def); });
@@ -10,7 +11,9 @@ describe.each(TRACKS)('pista $name', (def) => {
   it('não planta árvores nem pedras no leito da pista', () => { for (const o of [...t.trees, ...t.rocks]) { const i = t.nearest(o.x, o.z); expect(Math.abs(t.lateralAt(o.x, o.z, i)) > t.hw[i] || Math.hypot(o.x - t.px[i], o.z - t.pz[i]) > t.hw[i]).toBe(true); } });
   it('varia o piso: ao menos quatro superfícies', () => { const g = newGroundSample(), s = new Set<number>(); for (let i = 0; i < t.n; i += 2) for (const l of [0, 0.9, 1.5]) { const p = t.pointAt(i, t.hw[i] * l); t.sample(p.x, p.z, g); g.w.forEach((w, k) => w > 0.5 && s.add(k)); } expect(s.size).toBeGreaterThanOrEqual(4); });
   it('não deixa prédio, pilar nem monumento sobre a pista, e nenhuma vaga de largada dentro deles', () => { for (let i = 0; i < t.n; i += 2) for (const l of [-1, -0.5, 0, 0.5, 1]) { const p = t.pointAt(i, l * (t.hw[i] + 1.2)); expect(t.solidAt(p.x, p.z, 0.2)).toBe(false); } });
-  it('mantém a pista acima da água', () => { const r = def.river; if (!r) return; expect(t.bridges.length).toBe(r.bridges.length); for (let i = 0; i < t.n; i++) for (const l of [-1, 0, 1]) { const p = t.pointAt(i, l * t.hw[i]); expect(p.y).toBeGreaterThan(r.level + 2); } });
+  it('mostra o carro da prévia em lugar livre, sobre o chão e fora da água', () => { for (const sw of [-1, 0, 1]) { const s = stageOf(t, sw); expect(t.solidAt(s.x, s.z, 1)).toBe(false); expect(t.seaDist(s.x, s.z)).toBeGreaterThan(0); for (const o of [...t.trees, ...t.rocks]) expect(Math.hypot(o.x - s.x, o.z - s.z)).toBeGreaterThan(2); } });
+  it('o índice de sólidos responde igual à busca completa', () => { const hit = (x: number, z: number, m: number) => t.solids.some((b) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; return Math.abs(dx * c - dz * s) < b.hx + m && Math.abs(dx * s + dz * c) < b.hz + m; }); let k = 7; const r = () => ((k = (k * 16807) % 2147483647) / 2147483647 - 0.5) * 1100; for (let i = 0; i < 3000; i++) { const x = r(), z = r(); expect(t.solidAt(x, z, 1)).toBe(hit(x, z, 1)); } });
+  it('mantém a pista acima da água', () => { if (def.sea) for (let i = 0; i < t.n; i++) expect(t.seaDist(t.px[i], t.pz[i])).toBeGreaterThan(t.hw[i] + 4); const r = def.river; if (!r) return; expect(t.bridges.length).toBe(r.bridges.length); for (let i = 0; i < t.n; i++) for (const l of [-1, 0, 1]) { const p = t.pointAt(i, l * t.hw[i]); expect(p.y).toBeGreaterThan(r.level + 2); } });
 });
 
 describe('cenários', () => {

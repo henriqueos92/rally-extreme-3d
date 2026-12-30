@@ -14,9 +14,10 @@ getTrack(TRACKS[0].id); // aquece o cache antes de aceitar conexões
 
 const cors = (origin?: string) => (origins.includes('*') ? '*' : origin && origins.includes(origin) ? origin : origins[0]);
 
+const transport = new WebSocketTransport({ maxPayload: 4096, pingInterval: 5000, pingMaxRetries: 3 });
 const server = new Server({
   greet: false,
-  transport: new WebSocketTransport({ maxPayload: 4096, pingInterval: 5000, pingMaxRetries: 3 }),
+  transport,
   express: (app) => {
     app.use((req, res, next) => {
       res.setHeader('Access-Control-Allow-Origin', cors(req.headers.origin)); res.setHeader('Vary', 'Origin'); next();
@@ -34,4 +35,6 @@ const server = new Server({
 });
 server.define('race', RaceRoom);
 await server.listen(port);
+// o padrão de 5 s fecha a conexão no instante em que um proxy (Render) pode estar reaproveitando
+if (transport.server) { const http = transport.server as import('node:http').Server; http.keepAliveTimeout = 75_000; http.headersTimeout = 80_000; }
 console.log(`Rally Extreme 3D — servidor na porta ${port}`);

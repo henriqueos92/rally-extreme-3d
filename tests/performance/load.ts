@@ -2,6 +2,8 @@
  * Teste de carga: N pilotos guiados pela IA contra um servidor real em outro processo.
  * FULL (padrão 2) por processo usam o cliente completo do jogo (predição, reconciliação, interpolação);
  * os demais são leves. FULL=30 usa só clientes completos e exige uma máquina forte.
+ * DROPS=n derruba a conexão de n pilotos leves por processo aos 15 s de prova (eles voltam sozinhos).
+ * FINISH=1 leva a prova até o fim: acompanha as etapas da sala e mostra a classificação.
  * Uso: tsx tests/performance/load.ts [jogadores] [segundos] [latência ms] [jitter ms] [perda %]
  */
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -50,6 +52,9 @@ if (process.argv[2] === 'worker') {
     const s = new NetSession(RAPIER, track, room, link); cl.push({ s, ai: new AIController(track, line, 'medio', k), idx: 0, remoteErr: [] as number[], start: 0 });
   }
   process.send!({ t: 'ready' });
+  // quedas de verdade: o socket morre sem aviso e o cliente se reconecta sozinho
+  const DROPS = Number(process.env.DROPS ?? 0), net2 = { quedas: 0, voltas: 0, perdidos: 0 }; for (const c of lt) { c.room.onDrop?.(() => net2.quedas++); c.room.onReconnect?.(() => net2.voltas++); c.room.onLeave(() => net2.perdidos++); }
+  if (DROPS) setTimeout(() => lt.slice(0, DROPS).forEach((c, i) => setTimeout(() => (c.room.connection as any).transport.ws.close(4010), i * 150)), 22000);
   let last = performance.now(), moving = 0; const end = Date.now() + Number(secs) * 1000; const frame: number[] = [];
   await new Promise<void>((done) => { const h = setInterval(() => {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; frame.push(dt * 1000);
@@ -63,7 +68,7 @@ if (process.argv[2] === 'worker') {
     if (Date.now() > end) { clearInterval(h); done(); }
   }, 1000 / 60); });
   void DT; moving = cl.filter((c) => { const v = c.s.cars.get(c.s.localId), g = track.gridSlot(c.s.localId); return v && Math.hypot(v.x - g.x, v.z - g.z) > 10; }).length + lt.filter((c) => c.moved()).length;
-  process.send!({ t: 'result', moving, cars: cl.map((c) => c.s.cars.size), starts: [...cl, ...lt].map((c) => c.start), rtt: cl.map((c) => c.s.rtt), frame: pct(frame, 0.95),
+  process.send!({ t: 'result', net2: { ...net2 }, moving, cars: cl.map((c) => c.s.cars.size), starts: [...cl, ...lt].map((c) => c.start), rtt: cl.map((c) => c.s.rtt), frame: pct(frame, 0.95),
     pred: cl.map((c) => ({ ...c.s.pred.stats })), rerr: cl.flatMap((c) => c.remoteErr.filter((_: number, i: number) => i % 7 === 0)), inB: [...cl.map((c) => c.s.bytesIn), ...lt.map((c) => c.bytesIn)], outB: [...cl.map((c) => c.s.bytesOut), ...lt.map((c) => c.bytesOut)], n: cl.length,
     // posição de cada carro local, para comparar com o que os outros veem
     prog: cl.map((c) => [c.s.localId, c.s.cars.get(c.s.localId)!.progress, c.s.cars.get(c.s.localId)!.rank]) });
@@ -71,7 +76,7 @@ if (process.argv[2] === 'worker') {
 } else {
   const N = Number(process.argv[2] ?? 30), secs = Number(process.argv[3] ?? 30), lat = process.argv[4] ?? '0', jit = process.argv[5] ?? '0', loss = process.argv[6] ?? '0';
   const port = 3000 + Math.floor(Math.random() * 3000), root = fileURLToPath(new URL('../..', import.meta.url));
-  const srv = spawn(process.execPath, ['--import', 'tsx', 'server/src/index.ts'], { cwd: root, env: { ...process.env, PORT: String(port), METRICS: '1', TSX_TSCONFIG_PATH: 'server/tsconfig.json' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const srv = spawn(process.execPath, ['--import', 'tsx', 'server/src/index.ts'], { cwd: root, env: { ...process.env, PORT: String(port), METRICS: '1', ...(process.env.FINISH ? { FINISH_GRACE_SECONDS: '20', RESULTS_SECONDS: '5' } : {}), TSX_TSCONFIG_PATH: 'server/tsconfig.json' }, stdio: ['ignore', 'pipe', 'inherit'] });
   for (const e of ['exit', 'SIGINT', 'SIGTERM'] as const) process.on(e, () => { srv.kill(); if (e !== 'exit') process.exit(1); });
   await new Promise<void>((r) => srv.stdout.on('data', (d) => String(d).includes('porta') && r()));
   const net = new NetworkManager(`ws://127.0.0.1:${port}`), host = await net.create({ name: 'Host', vehicle: 'uno-mille', color: 0, private: true, track: TRACK_ID, laps: 1, weather: 'limpo' });
@@ -82,10 +87,12 @@ if (process.argv[2] === 'worker') {
     const w = fork(fileURLToPath(import.meta.url), ['worker', String(port), host.roomId, String(n), String(base), String(secs), lat, jit, loss], { execArgv: ['--import', 'tsx'] }); base += n;
     ready.push(new Promise((r) => w.on('message', (m: any) => m.t === 'ready' && r()))); fin.push(new Promise((r) => w.on('message', (m: any) => { if (m.t === 'result') { res.push(m); r(); } })));
   }
+  const etapas: string[] = [], t00 = Date.now(); let ata: any = null; host.onStateChange((s: any) => { if (etapas.at(-1)?.split(' ')[0] !== s.stage) { etapas.push(`${s.stage} ${((Date.now() - t00) / 1000).toFixed(0)}s`); if (s.stage === 'FINISHED' || s.stage === 'RESULTS') { const l = [...s.players.values()].map((p: any) => ({ nome: p.name, t: p.finish, gone: p.gone })); ata = { chegaram: l.filter((p: any) => p.t > 0).length, naoTerminaram: l.filter((p: any) => !(p.t > 0)).map((p: any) => p.nome), vencedor: l.filter((p: any) => p.t > 0).sort((a: any, b: any) => a.t - b.t)[0] }; } } });
   await Promise.all(ready); await sleep(400); host.send('start'); await sleep(7000);
   const m0: any = await (await fetch(`http://127.0.0.1:${port}/metrics`)).json(); await Promise.all(fin); const m1: any = await (await fetch(`http://127.0.0.1:${port}/metrics`)).json();
   const pr = res.flatMap((r) => r.pred), starts = res.flatMap((r) => r.starts), snaps = pr.reduce((a, p) => a + p.snapshots, 0), rerr = res.flatMap((r) => r.rerr), sum = (a: number[]) => a.reduce((x, y) => x + y, 0), room = m1.rooms[0];
   console.log(JSON.stringify({
+    ...(process.env.FINISH ? { etapas, ata } : {}), quedas: sum(res.map((r) => r.net2.quedas)), voltaram: sum(res.map((r) => r.net2.voltas)), perdidos: sum(res.map((r) => r.net2.perdidos)),
     jogadores: N, clientesCompletos: sum(res.map((r) => r.n)), rede: { latencia: +lat, jitter: +jit, perdaPct: +loss }, conectados: room.players, emMovimento: res.reduce((a, r) => a + r.moving, 0), todosVeemTodos: res.every((r) => r.cars.every((c: number) => c === N)),
     servidor: { tickHz: room.tickRate, msPorTick: room.msPerTick, maxLoopMs: room.maxLoopMs, cpuPct: +(((m1.cpuMs - m0.cpuMs) / (m1.t - m0.t)) * 100).toFixed(1), rssMB: m1.rssMB, saidaKBps: room.snapshotKBps, overruns: room.overruns, entradasDescartadas: room.dropped },
     cliente: { entradaKBps: +(sum(res.flatMap((r) => r.inB)) / (N - 1) / 1024 / secs).toFixed(2), saidaKBps: +(sum(res.flatMap((r) => r.outB)) / (N - 1) / 1024 / secs).toFixed(2), rttMs: +(sum(res.flatMap((r) => r.rtt)) / sum(res.map((r) => r.n))).toFixed(1), frameP95ms: +Math.max(...res.map((r) => r.frame)).toFixed(1) },
