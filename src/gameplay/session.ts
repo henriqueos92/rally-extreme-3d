@@ -19,8 +19,17 @@ export class CarView {
   get forward() { return this.vx * 2 * (this.qx * this.qz + this.qy * this.qw) + this.vy * 2 * (this.qy * this.qz - this.qx * this.qw) + this.vz * (1 - 2 * (this.qx ** 2 + this.qy ** 2)); }
 }
 
+export interface Absent { name: string; color: number; finish: number; best: number; points: number }
 export interface RaceSession {
   readonly online: boolean; track: Track; laps: number; weather: string; localId: number;
+  /** Assiste sem carro próprio (entrou com a prova em andamento). */
+  spectator: boolean;
+  /** Carro que a câmera acompanha quando não é o próprio. */
+  focus: number;
+  /** Quem abandonou, para a classificação. */
+  absent: Absent[];
+  /** Segundos restantes para chegar ou para a sala reabrir; 0 quando não se aplica. */
+  left: number;
   cars: Map<number, CarView>; phase: Phase; countdown: number; raceTime: number;
   events: RaceEvent[];
   /** Avança a simulação e atualiza as poses. `read` é chamado uma vez por tick fixo. */
@@ -75,7 +84,7 @@ export function copyVehicle(c: CarView, v: Vehicle, dt: number) {
 
 /** Corrida individual: a mesma RaceSim do servidor, executada no navegador. */
 export class LocalSession implements RaceSession {
-  readonly online = false; cars = new Map<number, CarView>(); localId = 0; events: RaceEvent[] = [];
+  readonly online = false; readonly spectator = false; focus = -1; absent: Absent[] = []; cars = new Map<number, CarView>(); localId = 0; events: RaceEvent[] = [];
   sim: RaceSim; laps: number; private acc = 0; private lerp = new Map<number, PoseLerp>();
   constructor(R: Rapier, public track: Track, public weather: string, o: { name: string; vehicle: string; color: number; laps: number; bots: number; difficulty: Difficulty; autopilot?: boolean }) {
     this.sim = new RaceSim(R, track, o.laps); this.laps = o.laps;
@@ -91,6 +100,7 @@ export class LocalSession implements RaceSession {
     this.refresh(0);
   }
   get phase() { return this.sim.phase; }
+  get left() { return Math.ceil(this.sim.graceLeft()); }
   get countdown() { return this.sim.countdownLeft(); }
   get raceTime() { const c = this.sim.cars.get(0)!; return c.finishTick >= 0 ? c.finishTick / TICK_RATE : this.sim.phase === 'finished' ? 0 : this.sim.raceTicks() / TICK_RATE; }
   start() { this.sim.startCountdown(); }

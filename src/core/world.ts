@@ -4,6 +4,7 @@ import { Props } from '../environments/props';
 import { Terrain } from '../environments/terrain';
 import { Vegetation } from '../environments/vegetation';
 import type { CarView } from '../gameplay/session';
+import { Contacts } from '../gameplay/contacts';
 import { installFog, Lighting } from '../graphics/lighting';
 import { Particles, Snowfall } from '../graphics/particles';
 import { PostProcessing } from '../graphics/postProcessing';
@@ -18,7 +19,7 @@ let noise: NoiseSet | null = null;
 /** Cena completa de uma pista: monta, atualiza e desenha. */
 export class World {
   scene = new THREE.Scene(); light!: Lighting; terrain!: Terrain; veg!: Vegetation; props!: Props; fleet!: CarFleet; parts!: Particles; snow!: Snowfall; tires!: TireTracks; post!: PostProcessing; spot = new THREE.SpotLight(0xfff0d2, 0, 85, 0.60, 0.65, 1.3);
-  private refl: THREE.WebGLRenderTarget | null = null; private vcam = new THREE.PerspectiveCamera(); private hv: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private hd = new THREE.Vector3(); private lastV = new Map<number, THREE.Vector3>(); impact: ((c: CarView, power: number) => void) | null = null; reflecting = false;
+  private refl: THREE.WebGLRenderTarget | null = null; private vcam = new THREE.PerspectiveCamera(); private hv: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()]; private hd = new THREE.Vector3(); private lastV = new Map<number, THREE.Vector3>(); impact: ((c: CarView, power: number) => void) | null = null; crash: ((x: number, z: number, power: number) => void) | null = null; /** Raspão mais forte perto da câmera neste quadro. */ scrape = { slide: 0, dist: 99 }; readonly contacts = new Contacts(); reflecting = false;
   private constructor(private r: THREE.WebGLRenderer, public track: Track, public q: Quality) {}
   static async create(r: THREE.WebGLRenderer, track: Track, weather: string, q: Quality, progress: (p: number, t: string) => void) {
     installFog(); const w = new World(r, track, q), step = async (p: number, t: string) => { progress(p, t); await new Promise((f) => setTimeout(f, 16)); };
@@ -41,9 +42,15 @@ export class World {
   render(cars: Map<number, CarView>, localId: number, cam: THREE.PerspectiveCamera, camVel: THREE.Vector3, dt: number, sdt: number) {
     const { r } = this, me = cars.get(localId), fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     this.light.time.value += sdt; this.terrain.update(cam.position); this.veg.update(cam, fr, sdt); this.props.update(sdt, cam.position);
+    const touching = new Set<number>(); this.scrape.slide = 0;
+    for (const t of this.contacts.update([...cars.values()], cam.position, sdt)) {
+      touching.add(t.a.id).add(t.b.id); const d = Math.hypot(t.x - cam.position.x, t.z - cam.position.z), vx = (t.a.vx + t.b.vx) / 2, vz = (t.a.vz + t.b.vz) / 2;
+      if (t.hit > 0.7) { const k = Math.min(0.75, (t.hit - 0.5) * 0.055); this.fleet.dent(t.a, t.x, t.z, k); this.fleet.dent(t.b, t.x, t.z, k); this.crash?.(t.x, t.z, t.hit); if (d < 90) { this.parts.crash(t.x, t.y, t.z, vx, vz, Math.min(10, t.hit)); if (t.hit > 2.5) this.parts.sparks(t.x, t.y, t.z, vx, vz, Math.min(26, t.hit * 3)); } }
+      if (t.slide > 1) { const w = Math.min(1, t.slide / 12) * sdt; this.fleet.dent(t.a, t.x, t.z, w * 0.10); this.fleet.dent(t.b, t.x, t.z, w * 0.10); if (d < 60 && Math.random() < sdt * 60 * Math.min(0.9, t.slide * 0.09)) this.parts.sparks(t.x, t.y - 0.1, t.z, vx, vz, 1 + Math.floor(Math.random() * 3)); if (t.slide / Math.max(8, d) > this.scrape.slide / Math.max(8, this.scrape.dist)) { this.scrape.slide = t.slide; this.scrape.dist = d; } }
+    }
     for (const c of cars.values()) {
       const d = Math.hypot(c.x - cam.position.x, c.z - cam.position.z); if (sdt > 0) this.parts.emit(c, sdt, d);
-      let v = this.lastV.get(c.id); if (!v) this.lastV.set(c.id, (v = new THREE.Vector3(c.vx, c.vy, c.vz))); const j = Math.hypot(c.vx - v.x, c.vz - v.z), jy = Math.abs(c.vy - v.y); v.set(c.vx, c.vy, c.vz); if (d < 80 && (j > 2.2 || jy > 3.2) && j < 30 && sdt > 0) { const p = Math.max(j, jy * 0.6); this.parts.burst(c.x, c.y + 0.2, c.z, c.vx, c.vz, Math.min(9, p)); this.impact?.(c, p); }
+      let v = this.lastV.get(c.id); if (!v) this.lastV.set(c.id, (v = new THREE.Vector3(c.vx, c.vy, c.vz))); const j = Math.hypot(c.vx - v.x, c.vz - v.z), jy = Math.abs(c.vy - v.y); v.set(c.vx, c.vy, c.vz); if (!touching.has(c.id) && d < 80 && (j > 2.2 || jy > 3.2) && j < 30 && sdt > 0) { const p = Math.max(j, jy * 0.6); this.parts.burst(c.x, c.y + 0.2, c.z, c.vx, c.vz, Math.min(9, p)); this.impact?.(c, p); }
     }
     this.parts.update(sdt, this.light.look.wind); this.snow.update(sdt, camVel); this.fleet.update(cars.values(), cam, sdt, fr, localId);
     const lit = this.fleet.lights && !!me; let inv = new THREE.Matrix4().makeTranslation(0, -9999, 0);

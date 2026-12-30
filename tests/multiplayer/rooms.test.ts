@@ -39,6 +39,17 @@ describe('salas', () => {
     const s = new NetSession(RAPIER, tr('vale-do-gelo'), await net.create(opts()), null, tr); await until(() => (s as any).latest && s.pred); // estado do servidor à espera do próximo quadro
     s.dispose(); expect(() => { s.update(1 / 60, neutralInput); s.dispose(); }).not.toThrow();
   });
+  it('quem sai no meio perde, quem volta assiste, e a prova termina sem ninguém na pista', async () => {
+    const a = wrap(await net.create(opts())), b = wrap(await net.join(a.room.roomId, who('Beto'))), c = wrap(await net.join(a.room.roomId, who('Caio'))); await until(() => c.s.cars.size === 3); a.room.send('start'); await until(() => b.s.phase === 'racing', 9000);
+    b.stop(); await until(() => a.s.absent.length === 1 && a.s.cars.size === 2); expect(a.s.absent[0]).toMatchObject({ name: 'Beto', finish: -1 });
+    // volta com o mesmo nome: reassume a linha, sem carro, e recebe a posição dos outros
+    const b2 = wrap(await net.join(a.room.roomId, who('Beto'))); await until(() => b2.s.spectator && b2.s.cars.size === 2 && a.s.absent.length === 0); expect(b2.s.cars.has(b2.s.localId)).toBe(false); expect(a.room.state.players.size).toBe(3); const x = a.s.cars.get(a.s.localId)!; a.input.throttle = 1; await sleep(2500); const seen = b2.s.cars.get(a.s.localId)!; expect(Math.hypot(seen.x - x.x, seen.z - x.z)).toBeLessThan(6); expect(seen.speed).toBeGreaterThan(3);
+    a.stop(); c.stop(); await until(() => b2.s.phase === 'finished'); expect(b2.s.absent.length).toBe(2); expect(b2.room.state.host).toBe(b2.room.sessionId);
+    b2.room.send('restart'); await until(() => b2.s.phase === 'countdown' && !b2.s.spectator && b2.s.pred && b2.s.absent.length === 0); await until(() => b2.s.phase === 'racing', 9000); b2.input.throttle = 1; await sleep(2000); expect(b2.s.cars.get(b2.s.localId)!.speed).toBeGreaterThan(3); b2.stop();
+  });
+  it('só o anfitrião encerra a prova, e todos voltam para a sala', async () => {
+    const a = wrap(await net.create(opts())), b = wrap(await net.join(a.room.roomId, who('Beto'))); await until(() => b.s.cars.size === 2); a.room.send('start'); await until(() => b.s.phase === 'racing', 9000); b.room.send('lobby'); b.room.send('restart'); await sleep(300); expect(a.s.phase).toBe('racing'); a.room.send('lobby'); await until(() => a.s.phase === 'grid' && b.s.phase === 'grid'); expect(b.s.cars.size).toBe(2); a.room.send('start'); await until(() => b.s.phase === 'countdown'); a.stop(); b.stop();
+  });
   it('expulsa quem envia lixo binário e a sala continua', async () => { const a = wrap(await net.create(opts())), b = wrap(await net.join(a.room.roomId, who('Mal'))); await until(() => a.s.cars.size === 2); b.freeze(); for (let i = 0; i < 40; i++) b.room.sendBytes(MSG.INPUT, new Uint8Array([99, 1, 2])); await until(() => a.s.cars.size === 1, 12000); expect(a.room.state.phase).toBe('grid'); b.stop(); a.stop(); });
   it('aceita 30 pilotos e recusa o 31º', async () => { const a = await net.create(opts()), l = [a]; for (const t of ['welcome', 'info', 'race', 2, 4]) a.onMessage(t as any, () => {}); for (let i = 1; i < 30; i++) { const r = await net.join(a.roomId, who(`P${i}`)); for (const t of ['welcome', 'info', 'race', 2, 4]) r.onMessage(t as any, () => {}); l.push(r); } await until(() => (a.state as any).players.size === 30); await expect(net.join(a.roomId, who('P31'))).rejects.toThrow(); await Promise.all(l.map((r) => r.leave(true))); });
 });

@@ -7,6 +7,8 @@ export const MAX_PLAYERS = 30;
 export const COUNTDOWN_SECONDS = 5;
 /** Após o primeiro colocado chegar, tempo restante para os demais. */
 export const FINISH_GRACE_SECONDS = 90;
-export const PROTOCOL_VERSION = 1;
+/** Com a prova encerrada, a sala reabre sozinha depois deste tempo. */
+export const REOPEN_SECONDS = 60;
+export const PROTOCOL_VERSION = 2;
 export const CHECKPOINTS = 12;
 export const POINTS = [25, 20, 16, 13, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];

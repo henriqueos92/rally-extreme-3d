@@ -15,6 +15,10 @@ export class PlayerState extends Schema {
   @type('int32') finish = -1;
   @type('int32') best = 0;
   @type('uint16') points = 0;
+  /** Entrou com a prova em andamento: assiste até a próxima largada. */
+  @type('boolean') spectator = false;
+  /** Saiu durante a prova: fica só na classificação. */
+  @type('boolean') gone = false;
 }
 export class RaceState extends Schema {
   @type('string') phase = 'grid';
@@ -26,5 +30,7 @@ export class RaceState extends Schema {
   @type('uint32') phaseTick = 0;
   @type('uint32') tick = 0;
   @type('uint16') race = 0;
+  /** Segundos que restam: para chegar (em prova) ou para a sala reabrir (encerrada). */
+  @type('uint8') left = 0;
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
 }

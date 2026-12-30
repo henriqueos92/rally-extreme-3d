@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { DT } from './config';
+import { CRUSH, SHELL } from './contact';
 import { clamp, valueNoise } from './math';
 import { POWDER, SURFACES } from './surfaces';
 import { newGroundSample, type Track } from './track';
@@ -45,7 +46,11 @@ export const GROUP_STATIC = 0x0001, GROUP_CAR = 0x0002, GROUP_GHOST = 0x0004;
 const groups = (member: number, filter: number) => ((member << 16) | filter) >>> 0;
 export const STATIC_GROUPS = groups(GROUP_STATIC, 0xffff);
 const CAR_GROUPS = groups(GROUP_CAR, GROUP_STATIC | GROUP_CAR);
-const GHOST_GROUPS = groups(GROUP_GHOST, GROUP_STATIC);
+const GHOST_GROUPS = groups(GROUP_GHOST, 0), HULL_GROUPS = groups(GROUP_GHOST, GROUP_STATIC);
+/** O núcleo de um vizinho previsto só encosta em carros. */
+export const PROXY_GROUPS = groups(GROUP_CAR, GROUP_CAR);
+/** Metal contra metal: raspa, dissipa e quase não devolve velocidade. */
+export const CORE_FRICTION = 0.22, CORE_RESTITUTION = 0.04;
 
 export const STATE_FLOATS = 25;
 
@@ -60,7 +65,8 @@ export class Vehicle {
   p = { x: 0, y: 0, z: 0 }; q = { x: 0, y: 0, z: 0, w: 1 }; v = { x: 0, y: 0, z: 0 }; w = { x: 0, y: 0, z: 0 };
   /** Velocidade longitudinal (m/s). */
   speed = 0;
-  private colliders: RAPIER.Collider[] = [];
+  /** Núcleo que só encosta em outros carros; o casco cuida do chão e dos obstáculos. */
+  readonly core: RAPIER.Collider;
   private ghosted = false;
 
   constructor(R: Rapier, private world: RAPIER.World, public spec: VehicleSpec, private track: Track) {
@@ -70,9 +76,9 @@ export class Vehicle {
         .setAdditionalMassProperties(s.mass, { x: s.com[0], y: s.com[1], z: s.com[2] }, { x: s.inertia[0], y: s.inertia[1], z: s.inertia[2] }, { x: 0, y: 0, z: 0, w: 1 }),
     );
     for (const d of Vehicle.hull(R)) {
-      d.setDensity(0).setFriction(0.28).setRestitution(0.12).setCollisionGroups(CAR_GROUPS);
-      this.colliders.push(world.createCollider(d, this.body));
+      d.setDensity(0).setFriction(0.28).setRestitution(0.12).setCollisionGroups(HULL_GROUPS); world.createCollider(d, this.body);
     }
+    this.core = world.createCollider(Vehicle.coreShape(R).setCollisionGroups(CAR_GROUPS), this.body);
     for (let i = 0; i < 4; i++) this.wheels.push({ omega: 0, comp: 0.07, grounded: false, load: 0, slip: 0, slipLat: 0, surface: 0, spin: 0, cx: 0, cy: 0, cz: 0 });
   }
 
@@ -84,6 +90,13 @@ export class Vehicle {
       for (const [w, y, z] of [[0.72, 0.93, 0.85], [0.60, 1.40, 0.15], [0.58, 1.44, -1.40], [0.72, 0.93, -1.66]]) hi.push(x * w, y, z);
     }
     return [R.ColliderDesc.convexHull(new Float32Array(lo))!, R.ColliderDesc.convexHull(new Float32Array(hi))!];
+  }
+
+  /** Prisma de paredes verticais, recuado da lataria pela zona que amassa (ver contact.ts). */
+  static coreShape(R: Rapier) {
+    const p: number[] = [], x = SHELL.hx - CRUSH, z = SHELL.hz - CRUSH, k = 0.2;
+    for (const y of [0.2, 1.3]) for (const s of [-1, 1]) for (const e of [-1, 1]) p.push(s * (x - k), y, SHELL.cz + e * z, s * x, y, SHELL.cz + e * (z - k));
+    return R.ColliderDesc.convexHull(new Float32Array(p))!.setDensity(0).setFriction(CORE_FRICTION).setRestitution(CORE_RESTITUTION);
   }
 
   remove() { this.world.removeRigidBody(this.body); }
@@ -100,7 +113,7 @@ export class Vehicle {
   setGhost(on: boolean) {
     if (on === this.ghosted) return;
     this.ghosted = on;
-    for (const c of this.colliders) c.setCollisionGroups(on ? GHOST_GROUPS : CAR_GROUPS);
+    this.core.setCollisionGroups(on ? GHOST_GROUPS : CAR_GROUPS);
   }
 
   /** Lê o corpo rígido para o cache JS. */

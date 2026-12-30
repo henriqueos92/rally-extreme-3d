@@ -4,16 +4,16 @@ import { decodeSnapshot, encodeInputs, MSG, quantizeInput } from '../../shared/p
 import type { Phase, RaceEvent } from '../../shared/race';
 import type { Track } from '../../shared/track';
 import { getVehicleSpec, neutralInput, type CarInput, type Rapier } from '../../shared/vehicle';
-import { CarView, copyVehicle, deriveWheels, PoseLerp, type RaceSession } from '../gameplay/session';
+import { CarView, copyVehicle, deriveWheels, PoseLerp, type Absent, type RaceSession } from '../gameplay/session';
 import { RemoteTrack, type Pose } from './interpolation';
 import { LinkSim, type LinkConditions } from './linkSim';
 import { Predictor } from './reconciliation';
 
-export type NetInfo = { k: 'join' | 'leave' | 'drop' | 'back'; name: string };
+export type NetInfo = { k: 'join' | 'leave' | 'drop' | 'back' | 'end' | 'again'; name: string };
 
 /** Sessão online: prediz o próprio carro, interpola os demais e segue a autoridade do servidor. */
 export class NetSession implements RaceSession {
-  readonly online = true; cars = new Map<number, CarView>(); localId = -1; events: RaceEvent[] = [];
+  readonly online = true; spectator = false; focus = -1; absent: Absent[] = []; left = 0; cars = new Map<number, CarView>(); localId = -1; events: RaceEvent[] = [];
   phase: Phase = 'grid'; laps = 2; weather = 'limpo'; rtt = 0; connected = true; lastSnapshot = performance.now();
   pred!: Predictor; remotes = new Map<number, RemoteTrack>(); bytesIn = 0; bytesOut = 0; buffered = 0;
   onInfo?: (i: NetInfo) => void; onStatus?: (s: 'online' | 'reconectando' | 'desconectado', code?: number) => void; onLobby?: () => void; onTrack?: (t: Track) => void;
@@ -41,11 +41,13 @@ export class NetSession implements RaceSession {
   }
   private onState(s: any) {
     if (this.closed) return;
-    this.laps = s.laps; this.weather = s.weather;
+    this.laps = s.laps; this.weather = s.weather; this.left = s.left ?? 0;
     if (this.resolve && s.track && s.track !== this.track.def.id) this.setTrack(this.resolve(s.track));
     if (s.phase !== this.phase) { this.phase = s.phase; this.events.push({ type: 'phase', phase: s.phase }); }
-    this.phaseTick = s.phaseTick; const seen = new Set<number>();
+    this.phaseTick = s.phaseTick; const seen = new Set<number>(); this.absent = []; this.spectator = !!s.players?.get(this.room.sessionId)?.spectator;
     s.players?.forEach((p: any) => {
+      if (p.gone) { this.absent.push({ name: p.name, color: p.color, finish: p.finish, best: p.best, points: p.points }); return; }
+      if (p.spectator) return;
       seen.add(p.id); let c = this.cars.get(p.id);
       if (!c || c.spec.id !== p.vehicle) { const n = new CarView(p.id, p.name, p.color, getVehicleSpec(p.vehicle)); if (c) Object.assign(n, { ...c, spec: n.spec }); else { const q = this.track.gridSlot(p.id); n.x = q.x; n.y = q.y; n.z = q.z; } this.cars.set(p.id, n); c = n; }
       c.name = p.name; c.color = p.color; c.connected = p.connected; c.lap = p.lap; c.cp = p.cp; c.rank = p.rank; c.finish = p.finish; c.best = p.best; c.points = p.points;
@@ -61,7 +63,7 @@ export class NetSession implements RaceSession {
   }
   private keepSeq = 0;
   private ensurePredictor() {
-    const me = this.cars.get(this.localId); if (!me) return;
+    const me = this.cars.get(this.localId); if (!me) { if (this.pred && this.spectator) { this.keepSeq = 0; this.pred.dispose(); (this.pred as any) = undefined; } return; }
     if (this.pred && this.pred.car.spec.id === me.spec.id) return;
     const seq = this.pred?.seq ?? this.keepSeq; this.pred?.dispose(); this.pred = new Predictor(this.R, this.track, me.spec.id); this.pred.seq = seq;
     const g = this.track.gridSlot(me.id); this.pred.car.place(g.x, g.y + 0.05, g.z, g.yaw); this.lerp = new PoseLerp(this.pred.car);
@@ -91,14 +93,16 @@ export class NetSession implements RaceSession {
   get raceTime() { const me = this.cars.get(this.localId); if (me && me.finish >= 0) return me.finish * DT; return this.phase === 'racing' ? Math.max(0, (this.presentTick - this.phaseTick) * DT) : 0; }
   private frozen() { return this.phase === 'grid' || (this.phase === 'countdown' && this.presentTick + 1 < this.raceStart); }
 
-  update(dt: number, read: () => CarInput) {
-    if (!this.pred || this.closed) return; // a página pode pedir mais um quadro depois de encerrar
-    if (this.latest) { this.pred.reconcile(this.latest.ack, this.latest.self); this.latest = null; }
-    const now = performance.now();
-    if (now - this.pingT > 1000 && this.connected) {
-      this.pingT = now; const b = new Uint8Array(6), d = new DataView(b.buffer); d.setUint32(0, ++this.pingId, true); d.setUint16(4, Math.round(this.rtt), true); this.pings.set(this.pingId, now); if (this.pings.size > 20) this.pings.clear();
+  private ping() {
+    const now = performance.now(); if (now - this.pingT <= 1000 || !this.connected) return;
+    this.pingT = now; const b = new Uint8Array(6), d = new DataView(b.buffer); d.setUint32(0, ++this.pingId, true); d.setUint16(4, Math.round(this.rtt), true); this.pings.set(this.pingId, now); if (this.pings.size > 20) this.pings.clear();
       this.outL.pass(() => this.connected && this.room.sendBytes(MSG.PING, b));
-    }
+  }
+  update(dt: number, read: () => CarInput) {
+    if (this.closed) return; // a página pode pedir mais um quadro depois de encerrar
+    if (!this.pred) { if (this.spectator) { this.ping(); this.render(dt); } return; }
+    if (this.latest) { this.pred.reconcile(this.latest.ack, this.latest.self); this.latest = null; }
+    this.ping();
     this.acc = Math.min(this.acc + dt * this.scale, DT * 8);
     while (this.acc >= DT) {
       this.acc -= DT; let i = quantizeInput(read()); const sent = i;
@@ -111,28 +115,37 @@ export class NetSession implements RaceSession {
     }
     this.pred.decay(dt); this.render(dt);
   }
+  /** Desloca o vizinho para onde a batida prevista o jogou, até o servidor confirmar. */
+  private off = new Map<number, [number, number, number]>();
+  private nudge(id: number, c: CarView, dt: number) {
+    const x = this.pred?.proxies.get(id), t = x?.to; let o = this.off.get(id); if (!o && !(x && x.free > 0.05)) return; if (!o) this.off.set(id, (o = [0, 0, 0]));
+    let wx = 0, wz = 0, wa = 0; if (x && t && x.free > 0.02) { wx = x.p.x - t.x; wz = x.p.z - t.z; wa = 2 * (x.q.y * t.qw - x.q.w * t.qy + x.q.x * t.qz - x.q.z * t.qx) * (x.q.x * t.qx + x.q.y * t.qy + x.q.z * t.qz + x.q.w * t.qw < 0 ? -1 : 1); }
+    const k = 1 - Math.exp(-dt * (x && x.free > 0.02 ? 24 : 9)); o[0] += (wx - o[0]) * k; o[1] += (wz - o[1]) * k; o[2] += (wa - o[2]) * k;
+    if (Math.abs(o[0]) + Math.abs(o[1]) + Math.abs(o[2]) < 0.002 && !(x && x.free > 0.05)) { this.off.delete(id); return; }
+    c.x += o[0]; c.z += o[1]; const s = Math.sin(o[2] / 2), w = Math.cos(o[2] / 2), { qx, qy, qz, qw } = c; c.qx = w * qx + s * qz; c.qy = w * qy + s * qw; c.qz = w * qz - s * qx; c.qw = w * qw - s * qy;
+  }
   private render(dt: number) {
-    const me = this.cars.get(this.localId); if (!me) return;
-    this.lerp.apply(me, this.acc / DT); me.x += this.pred.ex; me.y += this.pred.ey; me.z += this.pred.ez; copyVehicle(me, this.pred.car, dt);
+    const me = this.pred ? this.cars.get(this.localId) : undefined, eye = this.cars.get(this.focus) ?? me; if (!me && !this.spectator) return;
+    if (me) { this.lerp.apply(me, this.acc / DT); me.x += this.pred.ex; me.y += this.pred.ey; me.z += this.pred.ez; copyVehicle(me, this.pred.car, dt); }
     // Remotos: longe -> passado interpolado; perto -> projetados para o presente (contato justo)
     const since = Math.min(0.3, (performance.now() - this.lastSnapshot) / 1000) * TICK_RATE, est = this.srvTick + since, present = Math.min(this.presentTick, est + 21);
     const neigh = new Map<number, Pose>();
     for (const [id, r] of this.remotes) {
       const c = this.cars.get(id), L = r.latest; if (!c || !L) continue;
-      const d = Math.hypot(L.x - me.x, L.z - me.z), near = Math.max(0, Math.min(1, (55 - d) / 30));
+      const d = me ? Math.hypot(L.x - me.x, L.z - me.z) : 1e3, near = Math.max(0, Math.min(1, (55 - d) / 30)), de = eye ? Math.hypot(L.x - eye.x, L.z - eye.z) : 0;
       const past = est - r.delayTicks(), want = past + (present - past) * near, prev = this.shown.get(id) ?? want;
       const t = prev + dt * TICK_RATE + (want - prev - dt * TICK_RATE) * Math.min(1, dt * 4); this.shown.set(id, Math.abs(want - prev) > 40 ? want : t);
       r.decay(dt); const p = r.sample(this.shown.get(id)!); if (!p) continue;
-      Object.assign(c, p); c.steer += (L.steer - c.steer) * Math.min(1, dt * 14); c.rpm += (L.rpm - c.rpm) * Math.min(1, dt * 14);
+      Object.assign(c, p); this.nudge(id, c, dt); c.steer += (L.steer - c.steer) * Math.min(1, dt * 14); c.rpm += (L.rpm - c.rpm) * Math.min(1, dt * 14);
       c.gear = L.gear; c.slip = L.slip; c.braking = L.braking; c.throttle = L.throttle; c.grounded = L.grounded; c.ghost = L.ghost;
       for (let i = 0; i < 4; i++) { c.omega[i] = L.wheel; c.spin[i] = (c.spin[i] + L.wheel * dt) % (Math.PI * 2); }
-      if (d < 120) deriveWheels(c, this.track);
-      if (d < 22 && !L.ghost && this.pred.car.ghost === 0) neigh.set(id, p);
+      if (Math.min(d, de) < 120) deriveWheels(c, this.track);
+      if (me && d < 22 && !L.ghost && this.pred.car.ghost === 0) neigh.set(id, p);
     }
     this.neigh = neigh;
     // progresso local para a barra do HUD
     const tr = this.track; for (const c of this.cars.values()) { const i = tr.nearest(c.x, c.z), r = (i - tr.startIndex + tr.n) % tr.n; c.progress = c.lap === 0 ? 0 : (c.lap - 1) * tr.n + r; }
-    const i = tr.nearest(me.x, me.z); me.wrongWay = me.vx * tr.tx[i] + me.vz * tr.tz[i] < -5;
+    if (!me) return; const i = tr.nearest(me.x, me.z); me.wrongWay = me.vx * tr.tx[i] + me.vz * tr.tz[i] < -5;
   }
   dispose() { if (this.closed) return; this.closed = true; this.pred?.dispose(); void this.room.leave(true); }
 }

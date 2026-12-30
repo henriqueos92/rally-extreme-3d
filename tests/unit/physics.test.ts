@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { crushPair } from '../../shared/contact';
 import { createWorld } from '../../shared/race';
 import { ASPHALT, ICE, PACKED, SURFACES } from '../../shared/surfaces';
 import { Track } from '../../shared/track';
@@ -20,5 +21,18 @@ describe('física do veículo', () => {
   it('gelo segura menos que neve, que segura menos que asfalto', () => { expect(SURFACES[ICE].mu).toBeLessThan(SURFACES[PACKED].mu); expect(SURFACES[PACKED].mu).toBeLessThan(SURFACES[ASPHALT].mu); });
   it('salvar e carregar o estado reproduz a mesma trajetória', () => { const a = setup(); a.run(2, { throttle: 1 }); const st = a.v.save(new Float32Array(STATE_FLOATS)), b = setup(); b.v.load(st); b.w.step; a.v.load(st); a.run(0.5, { throttle: 1, steer: 0.3 }); b.run(0.5, { throttle: 1, steer: 0.3 }); expect(Math.hypot(a.v.p.x - b.v.p.x, a.v.p.y - b.v.p.y, a.v.p.z - b.v.p.z)).toBeLessThan(0.02); });
   it('uma batida entre carros empurra o que estava parado', () => { const s = setup('uno-mille', 4), o = new Vehicle(RAPIER, s.w, getVehicleSpec('uno-mille'), track), i = track.nearest(s.v.p.x, s.v.p.z), p = track.pointAt(i + 12, track.lateralAt(s.v.p.x, s.v.p.z, i)); o.place(p.x, p.y + 0.05, p.z, p.yaw); let m = 0; s.run(4, { throttle: 1 }, () => { o.step(neutralInput()); o.sync(); m = Math.max(m, o.speed); }); expect(m).toBeGreaterThan(1.5); expect(Number.isFinite(o.p.x)).toBe(true); });
+  describe('contato entre carros', () => {
+    // d: distância à frente (m), lat: lateral, dyaw: rumo relativo à pista, v: velocidade (m/s)
+    const pair = (a: [number, number, number, number], b: [number, number, number, number], secs: number, ia: Partial<CarInput> = {}, ib: Partial<CarInput> = {}) => {
+      const w = createWorld(RAPIER, track), l = [a, b].map(([d, lat, dy, v]) => { const c = new Vehicle(RAPIER, w, getVehicleSpec('uno-mille'), track), p = track.pointAt(track.startIndex - 60 + d, lat), y = p.yaw + dy; c.place(p.x, p.y + 0.03, p.z, y); c.body.setLinvel({ x: Math.sin(y) * v, y: 0, z: Math.cos(y) * v }, true); c.wheels.forEach((q) => (q.omega = v / 0.295)); c.sync(); return c; });
+      let lift = 0, minD = 99, jolt = 0, touch = 0; for (let k = 0; k < secs * 60; k++) { const vx = l[0].v.x, vz = l[0].v.z; l[0].step({ ...neutralInput(), ...ia }); l[1].step({ ...neutralInput(), ...ib }); if (crushPair(l[0], l[1])) touch++; w.step(); l.forEach((c) => { c.sync(); lift = Math.max(lift, c.p.y - track.heightAt(c.p.x, c.p.z)); }); minD = Math.min(minD, Math.hypot(l[0].p.x - l[1].p.x, l[0].p.z - l[1].p.z)); jolt = Math.max(jolt, Math.hypot(l[0].v.x - vx, l[0].v.z - vz)); }
+      return { a: l[0], b: l[1], lift, minD, jolt, touch };
+    };
+    it('batida de traseira: ninguém sobe no outro, a velocidade passa adiante e quase não há quique', () => { const r = pair([0, 0, 0, 25], [8, 0, 0, 14], 1.2); expect(r.touch).toBeGreaterThan(2); expect(r.lift).toBeLessThan(0.15); expect(r.minD).toBeGreaterThan(3.3); expect(r.b.speed).toBeGreaterThan(16); expect(r.b.speed - r.a.speed).toBeGreaterThan(-0.3); expect(r.b.speed - r.a.speed).toBeLessThan(4); });
+    it('batida de frente para os dois carros no lugar, sem decolar', () => { const r = pair([0, 0.4, 0, 15], [20, -0.4, Math.PI, 15], 2); expect(r.lift).toBeLessThan(0.2); expect(r.minD).toBeGreaterThan(3); expect(Math.abs(r.a.speed)).toBeLessThan(4); expect(Math.abs(r.b.speed)).toBeLessThan(4); expect(r.a.upY()).toBeGreaterThan(0.95); });
+    it('lado a lado: encosta sem tranco, sem atravessar e sem perder o rumo', () => { const r = pair([0, 0.9, 0, 22], [0, -0.9, 0, 22], 1.6, { throttle: 0.6, steer: -0.12 }, { throttle: 0.6 }); expect(r.touch).toBeGreaterThan(20); expect(r.jolt).toBeLessThan(0.7); expect(r.minD).toBeGreaterThan(1.3); expect(Math.min(r.a.speed, r.b.speed)).toBeGreaterThan(21); });
+    it('o toque na quina traseira faz o carro da frente girar', () => { const yaw = (v: Vehicle) => Math.atan2(2 * (v.q.x * v.q.z + v.q.y * v.q.w), 1 - 2 * (v.q.x ** 2 + v.q.y ** 2)), hit = pair([0, 1.15, 0, 27], [4.6, -0.1, 0, 19], 0.8), free = pair([0, 1.15, 0, 19], [14, -0.1, 0, 19], 0.8); let t = yaw(hit.b) - yaw(free.b); t = Math.atan2(Math.sin(t), Math.cos(t)); expect(hit.touch).toBeGreaterThan(0); expect(Math.abs(t)).toBeGreaterThan(0.04); expect(hit.lift).toBeLessThan(0.15); });
+    it('batida lateral em T empurra o parado de lado', () => { const r = pair([0, 0, 0, 18], [12, 0, Math.PI / 2, 0], 1.2); expect(Math.hypot(r.b.v.x, r.b.v.z)).toBeGreaterThan(4); expect(r.a.speed).toBeLessThan(12); expect(r.b.upY()).toBeGreaterThan(0.8); });
+  });
   it('não explode com entradas aleatórias por 40 s', () => { const s = setup('uno-4x4'); let r = 7; const n = () => ((r = (r * 16807) % 2147483647) / 2147483647); let i: Partial<CarInput> = {}; for (let k = 0; k < 80; k++) { i = { throttle: n(), brake: n() > 0.8 ? 1 : 0, steer: n() * 2 - 1, handbrake: n() > 0.85 }; s.run(0.5, i); expect(Number.isFinite(s.v.p.x + s.v.p.y + s.v.p.z)).toBe(true); expect(s.v.speed).toBeLessThan(70); } });
 });

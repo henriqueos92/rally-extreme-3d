@@ -1,6 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { AIController, RacingLine, type Difficulty } from './ai';
 import { CHECKPOINTS, COUNTDOWN_SECONDS, DT, FINISH_GRACE_SECONDS, POINTS, TICK_RATE } from './config';
+import { crushAll } from './contact';
 import { CELL, GRID, WORLD_SIZE, type Track } from './track';
 import { getVehicleSpec, neutralInput, STATIC_GROUPS, Vehicle, type CarInput, type Rapier } from './vehicle';
 
@@ -11,7 +12,9 @@ export interface Car {
   slot: number; idx: number; lap: number; nextCp: number; safeIdx: number;
   /** Progresso total em metros (monotônico por checkpoints). */
   progress: number; rank: number; lapStart: number; bestLap: number; lastLap: number;
-  finishTick: number; retired: boolean; resetCd: number; wrongWay: number; points: number;
+  finishTick: number; retired: boolean;
+  /** Saiu da sala: o carro deixa o mundo, mas o resultado continua na classificação. */
+  gone: boolean; resetCd: number; wrongWay: number; points: number;
 }
 export type RaceEvent =
   | { type: 'checkpoint'; id: number; cp: number; tick: number }
@@ -56,7 +59,7 @@ export class RaceSim {
     const car: Car = {
       id, name, color, vehicle: new Vehicle(this.R, this.world, getVehicleSpec(vehicleId), this.track), input: neutralInput(),
       ai: ai ? new AIController(this.track, this.line!, ai, id + 1) : null, slot, idx: 0, lap: 0, nextCp: 1, safeIdx: 0,
-      progress: 0, rank: this.cars.size + 1, lapStart: 0, bestLap: 0, lastLap: 0, finishTick: -1, retired: false, resetCd: 0, wrongWay: 0, points: 0,
+      progress: 0, rank: this.cars.size + 1, lapStart: 0, bestLap: 0, lastLap: 0, finishTick: -1, retired: false, gone: false, resetCd: 0, wrongWay: 0, points: 0,
     };
     this.cars.set(id, car); this.toGrid(car);
     return car;
@@ -67,7 +70,12 @@ export class RaceSim {
     car.vehicle.remove(); car.vehicle = new Vehicle(this.R, this.world, getVehicleSpec(vehicleId), this.track); this.toGrid(car);
   }
 
-  removeCar(id: number) { const c = this.cars.get(id); if (c) { c.vehicle.remove(); this.cars.delete(id); } }
+  removeCar(id: number) { const c = this.cars.get(id); if (c) { if (!c.gone) c.vehicle.remove(); this.cars.delete(id); } }
+  /** O piloto foi embora: perde a prova, a não ser que já tenha chegado. */
+  abandon(id: number) {
+    const c = this.cars.get(id); if (!c || c.gone) return;
+    c.vehicle.remove(); c.gone = true; if (c.finishTick < 0) c.retired = true; this.rankCars();
+  }
 
   private toGrid(c: Car) {
     const g = this.track.gridSlot(c.slot);
@@ -82,9 +90,12 @@ export class RaceSim {
   setPhase(p: Phase) { this.phase = p; this.phaseTick = this.tick; this.events.push({ type: 'phase', phase: p }); }
 
   resetToGrid() {
+    for (const c of [...this.cars.values()]) if (c.gone) this.cars.delete(c.id);
     [...this.cars.values()].sort((a, b) => a.slot - b.slot).forEach((c, i) => { c.slot = i; this.toGrid(c); });
     this.firstFinish = -1; this.rankCars(); this.setPhase('grid');
   }
+  /** Segundos até a prova ser encerrada para quem ainda corre; 0 antes da primeira chegada. */
+  graceLeft() { return this.phase === 'racing' && this.firstFinish >= 0 ? Math.max(0, FINISH_GRACE_SECONDS - (this.tick - this.firstFinish) / TICK_RATE) : 0; }
   startCountdown() { this.setPhase('countdown'); }
 
   /** Ticks de corrida desde a largada (0 antes dela). */
@@ -103,7 +114,7 @@ export class RaceSim {
       this.setPhase('racing'); for (const c of this.cars.values()) c.lapStart = this.tick;
     }
     const frozen = this.phase === 'grid' || this.phase === 'countdown';
-    const all = [...this.cars.values()];
+    const all = [...this.cars.values()].filter((c) => !c.gone);
     let pos: { x: number; z: number; speed: number; id: number }[] | null = null;
     for (const c of all) {
       if (c.ai && !frozen) {
@@ -117,11 +128,13 @@ export class RaceSim {
       if (done && !c.ai) { c.vehicle.step({ throttle: 0, brake: c.vehicle.speed > 1 ? 0.5 : 0, steer: c.input.steer, handbrake: c.vehicle.speed <= 1, reset: false }); }
       else c.vehicle.step(c.input, frozen);
     }
+    crushAll(all.map((c) => c.vehicle));
     this.world.step();
     for (const c of all) { c.vehicle.sync(); this.guard(c); this.progressCar(c); }
     if (this.tick % 6 === 0) this.rankCars();
-    if (this.phase === 'racing' && all.length) {
-      const humans = all.filter((c) => !c.ai && !c.retired), pend = humans.length ? humans : all;
+    if (this.phase === 'racing') {
+      // só conta quem ainda disputa; sem ninguém na pista a prova termina na hora
+      const active = all.filter((c) => !c.retired), humans = active.filter((c) => !c.ai), pend = humans.length ? humans : active;
       if (pend.every((c) => c.finishTick >= 0) || (this.firstFinish >= 0 && this.tick - this.firstFinish > FINISH_GRACE_SECONDS * TICK_RATE)) {
         this.rankCars(); this.award(); this.setPhase('finished');
       }
@@ -178,7 +191,7 @@ export class RaceSim {
     l.forEach((c, i) => { c.rank = i + 1; });
     return l;
   }
-  private award() { for (const c of this.cars.values()) if (c.finishTick >= 0) c.points += POINTS[c.rank - 1] ?? 0; }
+  private award() { for (const c of this.cars.values()) if (c.finishTick >= 0 && !c.gone) c.points += POINTS[c.rank - 1] ?? 0; }
 
   dispose() { this.world.free(); }
 }

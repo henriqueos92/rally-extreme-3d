@@ -5,27 +5,27 @@ import type { Track } from '../../shared/track';
 import { EXHAUST } from '../vehicles/fiatUno';
 import type { Lighting } from './lighting';
 
-/** 0 pó de neve, 1 torrões/grãos, 2 fumaça, 3 lascas de gelo, 4 poeira */
-const KIND = { PUFF: 0, CHUNK: 1, SMOKE: 2, ICE: 3, DUST: 4 };
+/** 0 pó de neve, 1 torrões/grãos, 2 fumaça, 3 lascas de gelo, 4 poeira, 5 faísca */
+const KIND = { PUFF: 0, CHUNK: 1, SMOKE: 2, ICE: 3, DUST: 4, SPARK: 5 };
 
 /** Reservatório fixo de partículas: sem alocação durante a corrida. */
 export class Particles {
   mesh: THREE.Mesh; max: number; private n = 0; private p: Float32Array; private v: Float32Array; private d: Float32Array; private aP: THREE.InstancedBufferAttribute; private aD: THREE.InstancedBufferAttribute; private debt = new Map<number, number>(); private geo: THREE.InstancedBufferGeometry; budget = 1;
-  constructor(max: number, L: Lighting, private track: Track) {
+  constructor(max: number, L: Lighting, private track: Track, puff: number[] = [0.93, 0.95, 0.98], dust: number[] = [0.34, 0.26, 0.19]) {
     this.max = max; this.p = new Float32Array(max * 4); this.v = new Float32Array(max * 4); this.d = new Float32Array(max * 4);
     const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.aP = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); this.aD = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', this.aP); g.setAttribute('aD', this.aD); g.instanceCount = 0;
-    const k = L.look, amb = new THREE.Color(...k.horizon).multiplyScalar(0.80), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uAmb: { value: amb }, uSun: { value: new THREE.Color(...k.sun).multiplyScalar(k.sunI) }, uDir: { value: L.sunDir } }]),
+    const k = L.look, amb = new THREE.Color(...k.horizon).multiplyScalar(0.80), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uAmb: { value: amb }, uSun: { value: new THREE.Color(...k.sun).multiplyScalar(k.sunI) }, uDir: { value: L.sunDir }, uPuff: { value: new THREE.Vector3(...puff) }, uDust: { value: new THREE.Vector3(...dust) } }]),
       vertexShader: `attribute vec4 aP, aD; varying vec2 vQ; varying vec4 vD; varying vec3 vW;
 #include <fog_pars_vertex>
 void main(){ vQ = position.xy; vD = aD; float a = aD.z; vec2 q = vec2(position.x*cos(a)-position.y*sin(a), position.x*sin(a)+position.y*cos(a))*aP.w; vec4 mvPosition = viewMatrix*vec4(aP.xyz,1.0); mvPosition.xy += q; vW = aP.xyz - cameraPosition; vD.x *= smoothstep(0.35, 1.8, -mvPosition.z); gl_Position = projectionMatrix*mvPosition;
 #include <fog_vertex>
-}`, fragmentShader: `uniform vec3 uAmb, uSun, uDir; varying vec2 vQ; varying vec4 vD; varying vec3 vW;
+}`, fragmentShader: `uniform vec3 uAmb, uSun, uDir, uPuff, uDust; varying vec2 vQ; varying vec4 vD; varying vec3 vW;
 #include <common>
 #include <fog_pars_fragment>
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-void main(){ float r = length(vQ), k = vD.y, a; vec3 alb = vec3(0.93,0.95,0.98); if (r > 1.0) discard; float mu = max(0.0, dot(normalize(vW), uDir)); float ph = 0.16 + 0.75*pow(mu,5.0); vec3 lit;
- if (k < 0.5 || (k > 1.5 && k < 2.5) || k > 3.5) { float nz = n(vQ*2.2+vD.w*17.0)*0.6 + n(vQ*5.5+vD.w*31.0)*0.4; a = smoothstep(1.0, 0.15, r + (nz-0.5)*0.75); a *= a; if (k > 3.5) alb = vec3(0.34,0.26,0.19); else if (k > 1.5) alb = vec3(0.60,0.62,0.66); float top = 0.72 + 0.28*clamp(vQ.y+nz-0.4,-1.0,1.0); lit = alb*(uAmb*top + uSun*ph*top); }
+void main(){ float r = length(vQ), k = vD.y, a; vec3 alb = uPuff; if (k > 4.5) { gl_FragColor = vec4(mix(vec3(5.0,1.5,0.25), vec3(9.0,6.0,3.0), smoothstep(0.7,0.0,r))*vD.x, smoothstep(1.0,0.2,r)); return; } if (r > 1.0) discard; float mu = max(0.0, dot(normalize(vW), uDir)); float ph = 0.16 + 0.75*pow(mu,5.0); vec3 lit;
+ if (k < 0.5 || (k > 1.5 && k < 2.5) || k > 3.5) { float nz = n(vQ*2.2+vD.w*17.0)*0.6 + n(vQ*5.5+vD.w*31.0)*0.4; a = smoothstep(1.0, 0.15, r + (nz-0.5)*0.75); a *= a; if (k > 3.5) alb = uDust; else if (k > 1.5) alb = vec3(0.60,0.62,0.66); float top = 0.72 + 0.28*clamp(vQ.y+nz-0.4,-1.0,1.0); lit = alb*(uAmb*top + uSun*ph*top); }
  else { a = smoothstep(1.0,0.72,r+0.35*n(vQ*3.0+vD.w*9.0)-0.15); lit = alb*(uAmb*0.8+uSun*(0.12+0.10*vQ.y)); if (k > 2.5) { lit = mix(lit*vec3(0.62,0.82,0.92), uSun*0.9, pow(mu,3.0)*0.6); } }
  gl_FragColor = vec4(lit, a*vD.x); if (gl_FragColor.a < 0.004) discard;
 #include <fog_fragment>
@@ -49,11 +49,15 @@ void main(){ float r = length(vQ), k = vD.y, a; vec3 alb = vec3(0.93,0.95,0.98);
     if (dist < 40 && R() < dt * (c.throttle ? 26 : 12) * near) { const e = EXHAUST, x = c.x + lx * e[0] + fx * e[2], z = c.z + lz * e[0] + fz * e[2]; this.spawn(KIND.SMOKE, x, c.y + e[1], z, c.vx * 0.55 - fx * 1.2, 0.25 + R() * 0.3, c.vz * 0.55 - fz * 1.2, 0.05, 0.9 + R() * 0.9, 0.16); }
   }
   burst(x: number, y: number, z: number, vx: number, vz: number, power: number) { const n = Math.min(70, 10 + power * 7), R = Math.random; for (let i = 0; i < n; i++) { const a = R() * 6.28, s = R() * power * 0.55; this.spawn(R() < 0.55 ? KIND.CHUNK : KIND.PUFF, x + (R() - 0.5), y + R() * 0.8, z + (R() - 0.5), vx * 0.4 + Math.cos(a) * s, 1 + R() * power * 0.4, vz * 0.4 + Math.sin(a) * s, R() < 0.55 ? 0.02 + R() * 0.05 : 0.3 + R() * 0.4, 0.8 + R(), 0.5); } }
+  /** Faíscas de lata raspando: saem no sentido do deslizamento. */
+  sparks(x: number, y: number, z: number, vx: number, vz: number, n: number) { const R = Math.random; for (let i = 0; i < n; i++) this.spawn(KIND.SPARK, x + (R() - 0.5) * 0.25, y + (R() - 0.5) * 0.4, z + (R() - 0.5) * 0.25, vx * (0.45 + R() * 0.5) + (R() - 0.5) * 3, 0.5 + R() * 2.6, vz * (0.45 + R() * 0.5) + (R() - 0.5) * 3, 0.010 + R() * 0.014, 0.18 + R() * 0.35, 1); }
+  /** Lascas de tinta, vidro de farol e poeira no ponto da batida. */
+  crash(x: number, y: number, z: number, vx: number, vz: number, power: number) { const R = Math.random, n = Math.min(46, 6 + power * 4); for (let i = 0; i < n; i++) { const a = R() * 6.28, s = R() * power * 0.4; if (R() < 0.6) this.spawn(R() < 0.4 ? KIND.ICE : KIND.CHUNK, x, y + (R() - 0.5) * 0.4, z, vx * 0.6 + Math.cos(a) * s, 0.8 + R() * power * 0.3, vz * 0.6 + Math.sin(a) * s, 0.012 + R() * 0.024, 0.7 + R() * 0.7, 0.95); else this.spawn(KIND.DUST, x, y, z, vx * 0.5 + Math.cos(a) * s * 0.5, 0.4 + R(), vz * 0.5 + Math.sin(a) * s * 0.5, 0.2 + R() * 0.3, 0.7 + R() * 0.7, 0.22); } }
   update(dt: number, wind: number) {
     const { p, v, d } = this, A = this.aP.array as Float32Array, D = this.aD.array as Float32Array;
     for (let k = 0; k < this.n; k++) {
       const i = k * 4; v[i + 3] -= dt; if (v[i + 3] <= 0) { const j = --this.n * 4; if (j !== i) { p.copyWithin(i, j, j + 4); v.copyWithin(i, j, j + 4); d.copyWithin(i, j, j + 4); } k--; continue; }
-      const kind = Math.floor(d[i + 1]), hard = kind === 1 || kind === 3, dr = Math.exp(-dt * (hard ? 0.5 : 2.3)); v[i] = v[i] * dr + (hard ? 0 : wind * 0.35 * dt * 2.3); v[i + 2] *= dr; v[i + 1] = v[i + 1] * dr - (hard ? 9.8 : kind === 2 ? -0.35 : 0.9) * dt; p[i] += v[i] * dt; p[i + 1] += v[i + 1] * dt; p[i + 2] += v[i + 2] * dt; if (!hard) p[i + 3] += dt * (kind === 2 ? 0.35 : 0.62);
+      const kind = Math.floor(d[i + 1]), hard = kind === 1 || kind === 3 || kind === 5, dr = Math.exp(-dt * (hard ? 0.5 : 2.3)); v[i] = v[i] * dr + (hard ? 0 : wind * 0.35 * dt * 2.3); v[i + 2] *= dr; v[i + 1] = v[i + 1] * dr - (hard ? 9.8 : kind === 2 ? -0.35 : 0.9) * dt; p[i] += v[i] * dt; p[i + 1] += v[i + 1] * dt; p[i + 2] += v[i + 2] * dt; if (!hard) p[i + 3] += dt * (kind === 2 ? 0.35 : 0.62);
       if (hard && v[i + 1] < 0 && p[i + 1] < this.track.heightAt(p[i], p[i + 2])) { v[i + 3] = 0; }
       const t = v[i + 3] / d[i + 3]; A[i] = p[i]; A[i + 1] = p[i + 1]; A[i + 2] = p[i + 2]; A[i + 3] = p[i + 3]; D[i] = d[i] * (hard ? Math.min(1, t * 4) : Math.min(1, (1 - t) * 9) * t); D[i + 1] = kind; D[i + 2] = d[i + 2] + (hard ? t * 9 : t * 0.7); D[i + 3] = (k * 0.137) % 1;
     }

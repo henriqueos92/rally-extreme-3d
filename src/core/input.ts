@@ -4,13 +4,13 @@ import type { Action, Settings } from './settings';
 /** Teclado, gamepad e toque unificados em um único CarInput. */
 export class Input {
   private down = new Set<string>(); private steer = 0; private thr = 0; private brk = 0; private padPrev: boolean[] = []; private touch = { left: false, right: false, throttle: false, brake: false, handbrake: false };
-  onAction?: (a: 'camera' | 'pause') => void; enabled = false; private wantReset = false; capture: ((code: string) => void) | null = null; gamepad = false;
+  onAction?: (a: 'camera' | 'pause' | 'prev' | 'next') => void; enabled = false; /** Assistindo: as teclas de direção trocam de carro. */ watching = false; private wantReset = false; capture: ((code: string) => void) | null = null; gamepad = false;
   constructor(private s: Settings) {
     addEventListener('keydown', (e) => {
       if (this.capture) { e.preventDefault(); const c = this.capture; this.capture = null; c(e.code); return; }
       if ((e.target as HTMLElement)?.matches?.('input,select,textarea')) return;
       if (e.repeat) { if (this.enabled && this.owns(e.code)) e.preventDefault(); return; }
-      this.down.add(e.code); if (this.is('pause', e.code)) this.onAction?.('pause'); if (!this.enabled) return;
+      this.down.add(e.code); if (this.is('pause', e.code)) this.onAction?.('pause'); if (this.watching) { const a = this.is('left', e.code) ? 'prev' : this.is('right', e.code) ? 'next' : this.is('camera', e.code) ? 'camera' : null; if (a) { e.preventDefault(); this.onAction?.(a); } return; } if (!this.enabled) return;
       if (this.is('camera', e.code)) this.onAction?.('camera'); if (this.is('reset', e.code)) this.wantReset = true; if (this.owns(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => this.down.delete(e.code)); addEventListener('blur', () => this.down.clear());
@@ -24,7 +24,7 @@ export class Input {
     for (const b of el.querySelectorAll<HTMLElement>('[data-touch]')) { const k = b.dataset.touch as keyof typeof this.touch, set = (v: boolean) => (e: PointerEvent) => { e.preventDefault(); this.touch[k] = v; b.classList.toggle('on', v); }; b.addEventListener('pointerdown', set(true)); for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(n, set(false)); }
   }
   /** Botões do gamepad com efeito único; chamado uma vez por quadro. */
-  poll() { const p = this.pad(); this.gamepad = !!p; if (!p) { this.padPrev = []; return; } const now = p.buttons.map((b) => b.pressed), hit = (i: number) => now[i] && !this.padPrev[i]; if (this.enabled) { if (hit(3)) this.onAction?.('camera'); if (hit(1)) this.wantReset = true; } if (hit(9)) this.onAction?.('pause'); this.padPrev = now; }
+  poll() { const p = this.pad(); this.gamepad = !!p; if (!p) { this.padPrev = []; return; } const now = p.buttons.map((b) => b.pressed), hit = (i: number) => now[i] && !this.padPrev[i]; if (this.enabled) { if (hit(3)) this.onAction?.('camera'); if (hit(1)) this.wantReset = true; } if (this.watching) { if (hit(3)) this.onAction?.('camera'); if (hit(14) || hit(4)) this.onAction?.('prev'); if (hit(15) || hit(5)) this.onAction?.('next'); } if (hit(9)) this.onAction?.('pause'); this.padPrev = now; }
   /** Uma leitura por tick fixo, com suavização da direção digital. */
   read = (): CarInput => {
     if (!this.enabled) { this.steer = this.thr = this.brk = 0; this.wantReset = false; return { throttle: 0, brake: 0, steer: 0, handbrake: false, reset: false }; }

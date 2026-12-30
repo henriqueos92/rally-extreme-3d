@@ -17,18 +17,18 @@ import { Recorder } from './replay';
 import { loadBest, loadSettings, saveBest, saveSettings, type BestTime } from './settings';
 import { World } from './world';
 
-type Mode = 'menu' | 'lobby' | 'race' | 'done' | 'replay';
+type Mode = 'menu' | 'lobby' | 'race' | 'watch' | 'done' | 'replay';
 
 export class Game {
   s = loadSettings(); renderer!: THREE.WebGLRenderer; world: World | null = null; session: RaceSession | null = null; rig!: CameraRig; mode: Mode = 'menu'; ui: Screens; hud: Hud; input: Input; audio: AudioEngine; gov = new FrameGovernor(true); rec = new Recorder(30);
   private det = { name: 'medio' as 'baixo' | 'medio' | 'alto', gpu: '' }; private paused = false; private loading = 0; private loadingNow: Promise<void> | null = null; private last = 0; private want = { track: '', weather: '' }; private built = ''; private rebuild = false; private netm: { url: string; m: NetworkManager } | null = null;
-  private lapStart = 0; private splits: number[] = []; private best: BestTime | null = null; private record = false; private doneT = 0; private resT = 0; private beeped = 9; private rp: { t: number; cars: Map<number, CarView>; from: Mode; mode: Game['rig']['mode'] } | null = null; private crowd = 0; private frame = 0; private status = ''; private cost = 0; private stopped = false;
+  private lapStart = 0; private splits: number[] = []; private best: BestTime | null = null; private record = false; private doneT = 0; private resT = 0; private beeped = 9; private rp: { t: number; cars: Map<number, CarView>; from: Mode; mode: Game['rig']['mode'] } | null = null; private crowd = 0; private frame = 0; private status = ''; private cost = 0; private stopped = false; private seen = -1; private raceNo = 0;
   constructor() {
-    this.input = new Input(this.s); this.audio = new AudioEngine(this.s); this.hud = new Hud(document.getElementById('hud')!, { exitReplay: () => this.endReplay(), camera: () => this.nextCamera() }); this.input.bindTouch(this.hud.touch); this.hud.setMode('off');
+    this.input = new Input(this.s); this.audio = new AudioEngine(this.s); this.hud = new Hud(document.getElementById('hud')!, { exitReplay: () => this.endReplay(), camera: () => this.nextCamera(), prev: () => this.cycle(-1), next: () => this.cycle(1), board: () => { this.setWatching(false); this.mode = 'done'; this.hud.setMode('off'); this.showResults(); }, end: () => (this.session as NetSession | null)?.room?.send('lobby') }); this.input.bindTouch(this.hud.touch); this.hud.setMode('off');
     this.hud.replayBar.addEventListener('input', () => { if (this.rp) this.rp.t = (Number(this.hud.replayBar.value) / 1000) * this.rec.duration; });
-    this.input.onAction = (a) => (a === 'camera' ? this.nextCamera() : this.escape()); for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.audio.unlock()); addEventListener('resize', () => this.resize()); addEventListener('beforeunload', () => { if (this.session?.online) this.session.dispose(); });
+    this.input.onAction = (a) => (a === 'camera' ? this.nextCamera() : a === 'prev' ? this.cycle(-1) : a === 'next' ? this.cycle(1) : this.escape()); for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.audio.unlock()); addEventListener('resize', () => this.resize()); addEventListener('beforeunload', () => { if (this.session?.online) this.session.dispose(); });
     const a: Actions = {
-      s: this.s, save: () => saveSettings(this.s), click: () => this.audio.click(), solo: () => void this.solo(), preview: () => void this.menuScene(), applyGraphics: (r) => { if (r) this.rebuild = true; this.applyGraphics(); if (r && (this.mode === 'menu' || this.mode === 'lobby')) void this.menuScene(true); }, applyAudio: () => this.audio.apply(), net: () => this.net(), enter: (how, o) => this.enter(how, o), send: (t, v) => (this.session as NetSession | null)?.room?.send(t, v), leave: () => this.quit(), resume: () => this.resume(), restart: () => this.restart(), quit: () => this.quit(), replay: () => this.startReplay(), capture: (cb) => (this.input.capture = cb), info: () => ({ gpu: this.det.gpu, profile: { baixo: 'baixa', medio: 'média', alto: 'alta' }[this.profile()], fps: this.gov.fps }),
+      s: this.s, save: () => saveSettings(this.s), click: () => this.audio.click(), solo: () => void this.solo(), preview: () => void this.menuScene(), applyGraphics: (r) => { if (r) this.rebuild = true; this.applyGraphics(); if (r && (this.mode === 'menu' || this.mode === 'lobby')) void this.menuScene(true); }, applyAudio: () => this.audio.apply(), net: () => this.net(), enter: (how, o) => this.enter(how, o), send: (t, v) => (this.session as NetSession | null)?.room?.send(t, v), leave: () => this.quit(), resume: () => this.resume(), restart: () => this.restart(), quit: () => this.quit(), replay: () => this.startReplay(), watch: () => this.beginWatch(), capture: (cb) => (this.input.capture = cb), info: () => ({ gpu: this.det.gpu, profile: { baixo: 'baixa', medio: 'média', alto: 'alta' }[this.profile()], fps: this.gov.fps }),
     }; this.ui = new Screens(document.getElementById('ui')!, a);
   }
   private profile() { return this.s.quality === 'auto' ? this.det.name : this.s.quality; }
@@ -51,7 +51,7 @@ export class Game {
       try {
         for (;;) {
           const { track: t, weather: w } = this.want, key = `${t}|${w}`; if (key === this.built && !this.rebuild) break; this.loading++; this.rebuild = false; this.built = key; this.world?.dispose(); this.world = null;
-          const wd = await World.create(this.renderer, trackOf(t), w, this.quality(), (p, x) => this.ui.loading(p, x)); this.ui.loading(0.88, 'Preparando os efeitos'); this.world = wd; this.rig = new CameraRig(trackOf(t)); this.rig.mode = this.s.camera; this.applyGraphics(); this.rig.cam.position.set(0, 60, 0); this.rig.cam.updateMatrixWorld(); await wd.warm(this.rig.cam); wd.impact = (c, p) => this.audio.impact(p, Math.hypot(c.x - this.rig.cam.position.x, c.z - this.rig.cam.position.z)); this.hud.setTrack(wd.track); this.ui.loading(1, 'Pronto');
+          const wd = await World.create(this.renderer, trackOf(t), w, this.quality(), (p, x) => this.ui.loading(p, x)); this.ui.loading(0.88, 'Preparando os efeitos'); this.world = wd; this.rig = new CameraRig(trackOf(t)); this.rig.mode = this.s.camera; this.applyGraphics(); this.rig.cam.position.set(0, 60, 0); this.rig.cam.updateMatrixWorld(); await wd.warm(this.rig.cam); wd.crash = (x, z, p) => this.audio.crash(p, Math.hypot(x - this.rig.cam.position.x, z - this.rig.cam.position.z)); wd.impact = (c, p) => this.audio.impact(p, Math.hypot(c.x - this.rig.cam.position.x, c.z - this.rig.cam.position.z)); this.hud.setTrack(wd.track); this.ui.loading(1, 'Pronto');
           this.crowdPts = wd.track.props.filter((p) => p.type === 'stand' || p.type === 'crowd'); this.loading--;
         }
       } finally { this.loadingNow = null; }
@@ -75,15 +75,25 @@ export class Game {
     const s = this.s, bots = s.mode === 'ia' ? s.bots : 0; await this.ensureWorld(s.track, s.weather);
     const l = new LocalSession(RAPIER, trackOf(s.track), s.weather, { name: this.nick(), vehicle: s.vehicle, color: s.color, laps: s.laps, bots, difficulty: s.difficulty }); this.setSession(l); this.begin(); l.start();
   }
-  private begin() { this.mode = 'race'; this.ui.hide(); this.hud.setMode('race'); this.input.enabled = true; this.rig.mode = this.s.camera; this.rig.reset(); this.world?.post.cut(); this.beeped = 9; (document.activeElement as HTMLElement)?.blur?.(); }
+  // ---------- espectador ----------
+  private isHost() { const s = this.session as NetSession | null; return !!s?.online && s.room.state?.host === s.room.sessionId; }
+  private setWatching(on: boolean) { this.input.watching = on; if (this.session) this.session.focus = on ? this.seen : -1; }
+  /** Quem ainda corre, do primeiro ao último. */
+  private racers() { const s = this.session!, l = [...s.cars.values()].filter((c) => c.id !== s.localId).sort((a, b) => a.rank - b.rank), on = l.filter((c) => c.finish < 0); return on.length ? on : l; }
+  beginWatch() { const l = this.racers(); if (!l.length) return this.showResults(); if (!l.some((c) => c.id === this.seen)) this.seen = l[0].id; this.mode = 'watch'; this.ui.hide(); this.hud.setMode('watch'); this.input.enabled = false; this.setWatching(true); this.rig.mode = this.s.camera === 'cockpit' ? 'proxima' : this.s.camera; this.rig.reset(); this.world?.post.cut(); }
+  private cycle(d: number) { if (this.mode !== 'watch') return; const l = this.racers(), i = l.findIndex((c) => c.id === this.seen); if (!l.length) return; this.seen = l[(i + d + l.length) % l.length].id; this.setWatching(true); this.rig.reset(); this.world?.post.cut(); }
+  /** Carro acompanhado pela câmera, pelo painel e pelo som. */
+  private focusId() { const s = this.session!; if (this.mode === 'watch') { const c = s.cars.get(this.seen); if (!c || (c.finish >= 0 && s.phase === 'racing' && this.racers().some((x) => x.finish < 0))) { const l = this.racers(); if (l.length) { this.seen = l[0].id; this.setWatching(true); this.rig.reset(); this.world?.post.cut(); } } return this.seen; } if (s.cars.has(s.localId)) return s.localId; let b = -1, r = 99; for (const c of s.cars.values()) if (c.rank < r) { r = c.rank; b = c.id; } return b; }
+
+  private begin() { this.setWatching(false); this.world?.fleet.repair(); this.world?.contacts.clear(); this.mode = 'race'; this.ui.hide(); this.hud.setMode('race'); this.input.enabled = true; this.rig.mode = this.s.camera; this.rig.reset(); this.world?.post.cut(); this.beeped = 9; (document.activeElement as HTMLElement)?.blur?.(); }
   private restart() { const l = this.session; if (!(l instanceof LocalSession)) return; this.rec.clear(); this.lapStart = this.hud.lapStart = 0; this.splits = []; this.record = false; this.doneT = 0; this.paused = false; l.events.length = 0; l.restart(); this.begin(); }
-  private quit() { const was = this.session?.online; this.mode = 'menu'; this.rp = null; this.input.enabled = false; this.hud.setMode('off'); this.setSession(null); this.status = ''; if (was) toast('Você saiu da sala'); if (location.search.includes('sala=')) history.replaceState(null, '', location.pathname); void this.menuScene().then(() => this.ui.menu()); }
+  private quit() { const was = this.session?.online; this.setWatching(false); this.mode = 'menu'; this.rp = null; this.input.enabled = false; this.hud.setMode('off'); this.setSession(null); this.status = ''; if (was) toast('Você saiu da sala'); if (location.search.includes('sala=')) history.replaceState(null, '', location.pathname); void this.menuScene().then(() => this.ui.menu()); }
   private escape() {
-    if (this.mode === 'replay') return this.endReplay(); if (this.mode !== 'race' || this.loading) return;
-    if (this.ui.current === 'pause') return this.resume(); if (this.ui.current) return; this.paused = !this.session!.online; this.input.enabled = false; this.ui.pause(this.session!.online);
+    if (this.mode === 'replay') return this.endReplay(); if ((this.mode !== 'race' && this.mode !== 'watch') || this.loading) return;
+    if (this.ui.current === 'pause') return this.resume(); if (this.ui.current) return; this.paused = !this.session!.online; this.input.enabled = this.input.watching = false; this.ui.pause(this.session!.online, this.isHost());
   }
-  private resume() { this.paused = false; this.input.enabled = true; this.ui.hide(); (document.activeElement as HTMLElement)?.blur?.(); }
-  private nextCamera() { if (this.mode !== 'race' && this.mode !== 'replay') return; const m = this.rig.next(); this.world?.post.cut(); if (this.mode === 'race') this.hud.message(CAMERA_NAMES[m], 1.2); }
+  private resume() { this.paused = false; if (this.mode === 'watch') this.input.watching = true; else this.input.enabled = true; this.ui.hide(); (document.activeElement as HTMLElement)?.blur?.(); }
+  private nextCamera() { if (!['race', 'replay', 'watch'].includes(this.mode)) return; const m = this.rig.next(); this.world?.post.cut(); if (this.mode !== 'replay') this.hud.message(CAMERA_NAMES[m], 1.2); }
 
   // ---------- multiplayer ----------
   private async net() { const url = this.s.server || (await NetworkManager.loadUrl()); if (this.netm?.url !== url) this.netm = { url, m: new NetworkManager(url) }; return this.netm.m; }
@@ -93,11 +103,11 @@ export class Game {
     try { room = how === 'quick' ? await n.quick(i) : how === 'create' ? await n.create({ ...i, private: !!o.private, track: this.s.track, laps: this.s.laps, weather: this.s.weather }) : await n.join(o.code!, i); }
     catch (e) { const m = (e as Error).message ?? ''; throw new Error(/not found|invalid/i.test(m) ? 'Sala não encontrada. Confira o código.' : /full|locked/i.test(m) ? 'Sala cheia.' : /Versão/.test(m) ? m : 'Não foi possível entrar na sala.'); }
     const s = new NetSession(RAPIER, trackOf(this.s.track), room, null, trackOf); this.mode = 'lobby'; this.input.enabled = false; this.hud.setMode('off'); this.setSession(s); this.status = '';
-    s.onInfo = (x) => { toast({ join: `${x.name} entrou na sala`, leave: `${x.name} saiu`, drop: `${x.name} perdeu a conexão`, back: `${x.name} voltou` }[x.k]); };
+    s.onInfo = (x) => { toast({ join: `${x.name} entrou na sala`, leave: `${x.name} saiu`, drop: `${x.name} perdeu a conexão`, back: `${x.name} voltou`, end: 'O anfitrião encerrou a corrida', again: 'Nova largada' }[x.k]); };
     s.onStatus = (st, code) => { if (this.session !== s) return; this.status = st === 'online' ? '' : 'Reconectando'; if (st === 'online') toast('Conexão restabelecida'); if (st === 'reconectando') toast('Conexão perdida, tentando voltar'); if (st === 'desconectado') { this.quitTo(code === 4002 ? 'O servidor encerrou sua conexão.' : 'A conexão com a sala terminou.'); } };
     s.onLobby = () => this.onLobby(s); this.onLobby(s);
   }
-  private quitTo(msg: string) { this.mode = 'menu'; this.rp = null; this.input.enabled = false; this.hud.setMode('off'); this.setSession(null); this.status = ''; void this.menuScene().then(() => { this.ui.multi(false, msg); }); }
+  private quitTo(msg: string) { this.setWatching(false); this.mode = 'menu'; this.rp = null; this.input.enabled = false; this.hud.setMode('off'); this.setSession(null); this.status = ''; void this.menuScene().then(() => { this.ui.multi(false, msg); }); }
   private onLobby(s: NetSession) {
     if (this.session !== s || !(s.room.state as any)?.players?.size) return;
     if (this.mode === 'lobby' && this.built !== `${s.track.def.id}|${s.weather}` && !this.loadingNow) { void this.ensureWorld(s.track.def.id, s.weather).then(() => { if (this.session !== s) return; this.rig.reset(); this.syncPhase(s); }); return; }
@@ -105,8 +115,10 @@ export class Game {
   }
   /** Alinha as telas à fase informada pelo servidor (também para quem entra no meio). */
   private syncPhase(s: NetSession) {
-    if (s.phase === 'grid') { if (this.mode === 'replay') this.endReplay(); if (this.mode !== 'lobby') { this.mode = 'lobby'; this.input.enabled = false; this.hud.setMode('off'); this.rig.reset(); this.doneT = 0; } if (this.built !== `${s.track.def.id}|${s.weather}`) return this.onLobby(s); this.showLobby(); }
-    else if (this.mode === 'lobby') { if (s.phase === 'finished') { this.mode = 'done'; this.showResults(); return; } this.lapStart = this.hud.lapStart = 0; this.splits = []; this.rec.clear(); this.record = false; this.doneT = 0; this.best = loadBest(s.track.def.id); this.begin(); }
+    // o anfitrião recomeçou: a fase pula direto para uma nova contagem
+    const no = s.room.state?.race ?? 0; if (s.phase !== 'grid' && no !== this.raceNo && this.mode !== 'lobby') { if (this.mode === 'replay') this.endReplay(); this.setWatching(false); this.mode = 'lobby'; } if (s.phase !== 'grid') this.raceNo = no;
+    if (s.phase === 'grid') { if (this.mode === 'replay') this.endReplay(); if (this.mode !== 'lobby') { this.setWatching(false); this.mode = 'lobby'; this.input.enabled = false; this.hud.setMode('off'); this.rig.reset(); this.doneT = 0; } if (this.built !== `${s.track.def.id}|${s.weather}`) return this.onLobby(s); this.showLobby(); }
+    else if (this.mode === 'lobby') { if (s.phase === 'finished') { this.mode = 'done'; this.showResults(); return; } if (s.spectator) { if (s.phase === 'racing' && s.cars.size) { this.beginWatch(); toast('Prova em andamento: você larga na próxima'); } return; } this.lapStart = this.hud.lapStart = 0; this.splits = []; this.rec.clear(); this.record = false; this.doneT = 0; this.best = loadBest(s.track.def.id); this.begin(); }
   }
   private showLobby(force = false) {
     const s = this.session as NetSession, st: any = s.room.state; if (!st?.players || (!force && !['lobby', '', 'loading', 'results', 'multi', 'create', 'pause'].includes(this.ui.current))) return; const pl: any[] = []; st.players.forEach((p: any, key: string) => pl.push({ key, id: p.id, name: p.name, vehicle: p.vehicle, color: p.color, ready: p.ready, connected: p.connected, ping: Math.round(p.ping / 10) * 10, points: p.points }));
@@ -125,8 +137,8 @@ export class Game {
     }
     if (e.type === 'finish') { if (e.id === me) { this.hud.message(s.cars.size > 1 ? `Chegada: ${ord(e.rank)} lugar` : 'Chegada!', 4); this.doneT = 3.2; } else if (e.rank === 1) toast(`${name(e.id)} venceu a prova`); }
   }
-  private finishView() { if (this.mode === 'race' || this.mode === 'done') { this.mode = 'done'; this.input.enabled = false; this.hud.setMode('off'); if (this.rig.mode !== 'cinematica') { this.rig.mode = 'cinematica'; this.rig.reset(); } this.showResults(); } }
-  private showResults() { const s = this.session!; if (this.ui.current && !['results', 'pause', 'loading'].includes(this.ui.current)) return; const st: any = s.online ? (s as NetSession).room.state : null; this.ui.results({ cars: [...s.cars.values()], localId: s.localId, online: s.online, host: !!st && st.host === (s as NetSession).room.sessionId, final: s.phase === 'finished', track: s.track.def.id, record: this.record, canReplay: this.rec.duration > 3 }); this.resT = 1; }
+  private finishView() { if (this.mode === 'race' || this.mode === 'done' || this.mode === 'watch') { this.setWatching(false); this.mode = 'done'; this.input.enabled = false; this.hud.setMode('off'); if (this.rig.mode !== 'cinematica') { this.rig.mode = 'cinematica'; this.rig.reset(); } this.showResults(); } }
+  private showResults() { const s = this.session!; if (this.ui.current && !['results', 'pause', 'loading'].includes(this.ui.current)) return; const st: any = s.online ? (s as NetSession).room.state : null; const others = s.phase === 'racing' && [...s.cars.values()].some((c) => c.id !== s.localId && c.finish < 0); this.ui.results({ absent: s.absent, left: s.left, canWatch: s.online && others, cars: [...s.cars.values()], localId: s.localId, online: s.online, host: !!st && st.host === (s as NetSession).room.sessionId, final: s.phase === 'finished', track: s.track.def.id, record: this.record, canReplay: this.rec.duration > 3 }); this.resT = 1; }
   private startReplay() { const s = this.session; if (!s || this.rec.duration < 2) return; this.rp = { t: 0, cars: this.rec.views(s.cars), from: this.mode, mode: this.rig.mode }; this.mode = 'replay'; this.ui.hide(); this.hud.setMode('replay'); this.rig.mode = 'cinematica'; this.rig.reset(); }
   private endReplay() { if (!this.rp) return; this.rig.mode = this.rp.mode; this.mode = this.rp.from; this.rp = null; this.rig.reset(); this.hud.setMode('off'); this.world?.post.cut(); this.showResults(); }
 
@@ -138,16 +150,17 @@ export class Game {
     for (const e of s.events.splice(0)) this.onEvent(e); if (!w || this.loading || this.session !== s) return;
     let cars = s.cars; const sdt = this.paused ? 0 : dt; if (s.phase === 'racing' && !this.paused) this.rec.record(s.cars, dt);
     if (this.rp) { const r = this.rp; r.t += dt; if (r.t >= this.rec.duration) { r.t = 0; this.rig.reset(); } this.rec.sample(r.t, r.cars, dt, s.track); cars = r.cars; this.hud.replayBar.value = String((r.t / Math.max(0.1, this.rec.duration)) * 1000); }
-    const me = cars.get(s.localId); if (!me) return; const idle = this.mode === 'menu' || this.mode === 'lobby', cam = this.rig.cam; this.rig.lookBack = this.input.lookBack; this.rig.update(me, dt, idle); this.shift(idle); if (this.rig.cutFlag) w.post.cut();
-    this.renderer.info.reset(); w.render(cars, s.localId, cam, this.rig.vel, dt, sdt); this.cost += (performance.now() - t0 - this.cost) * 0.05;
-    if (this.mode === 'race') {
+    const focus = this.focusId(), me = cars.get(focus); if (!me) return; const idle = this.mode === 'menu' || this.mode === 'lobby', cam = this.rig.cam; this.rig.lookBack = this.input.lookBack; this.rig.update(me, dt, idle); this.shift(idle); if (this.rig.cutFlag) w.post.cut();
+    this.renderer.info.reset(); w.render(cars, focus, cam, this.rig.vel, dt, sdt); this.cost += (performance.now() - t0 - this.cost) * 0.05;
+    this.audio.scrape(w.scrape.slide, w.scrape.dist);
+    if (this.mode === 'race' || this.mode === 'watch') {
       const cd = Math.ceil(s.countdown); if (s.phase === 'countdown' && cd < this.beeped && cd <= 4 && cd > 0) this.audio.beep(false); if (s.phase === 'racing' && this.beeped < 9) { this.audio.beep(true); this.beeped = 9; } else if (s.phase === 'countdown') this.beeped = Math.min(cd, 5);
-      this.hud.update(s, dt, { fps: this.s.fps ? `${Math.round(this.gov.fps)} qps  ·  ${this.renderer.info.render.calls} desenhos  ·  ${(this.renderer.info.render.triangles / 1e6).toFixed(1)} mi triângulos  ·  escala ${Math.round(w.q.scale * 100)}%` : '', rtt: (s as NetSession).rtt, status: this.status, timeTrial: s.cars.size === 1, best: this.best?.lap ?? 0 });
+      this.hud.update(s, dt, { fps: this.s.fps ? `${Math.round(this.gov.fps)} qps  ·  ${this.renderer.info.render.calls} desenhos  ·  ${(this.renderer.info.render.triangles / 1e6).toFixed(1)} mi triângulos  ·  escala ${Math.round(w.q.scale * 100)}%` : '', rtt: (s as NetSession).rtt, status: this.status, timeTrial: s.cars.size === 1, best: this.best?.lap ?? 0, focus, host: this.isHost() });
       if (this.doneT > 0 && (this.doneT -= dt) <= 0) this.finishView();
     } else if (this.mode === 'done' && (this.resT -= dt) < 0) this.showResults();
-    this.hud.names(cars.values(), s.localId, cam, this.mode === 'race');
+    this.hud.names(cars.values(), focus, cam, this.mode === 'race' || this.mode === 'watch');
     if (++this.frame % 10 === 0) { let d = 1e9; for (const p of this.crowdPts) d = Math.min(d, Math.hypot(p.x - cam.position.x, p.z - cam.position.z)); this.crowd = Math.max(0, 1 - d / 70); }
-    const f = new THREE.Vector3(); cam.getWorldDirection(f); this.audio.update(cars, s.localId, { x: cam.position.x, y: cam.position.y, z: cam.position.z, fx: f.x, fy: f.y, fz: f.z }, { wind: w.light.look.wind, crowd: this.crowd, inside: this.rig.mode === 'cockpit' && !idle, active: !this.paused && !idle }, dt);
+    const f = new THREE.Vector3(); cam.getWorldDirection(f); this.audio.update(cars, focus, { x: cam.position.x, y: cam.position.y, z: cam.position.z, fx: f.x, fy: f.y, fz: f.z }, { wind: w.light.look.wind, crowd: this.crowd, inside: this.rig.mode === 'cockpit' && !idle, active: !this.paused && !idle }, dt);
     if (this.gov.tick(raw) && !this.rp) { w.applyQuality(this.quality()); }
   }
   /** Desloca o enquadramento para o lado livre quando há painel à esquerda. */

@@ -26,5 +26,9 @@ export class NetworkManager {
   async list(): Promise<RoomInfo[]> { return (await fetch(`${this.http}/rooms`, { signal: AbortSignal.timeout(6000) })).json(); }
   create(o: JoinInfo & { private: boolean; track: string; laps: number; weather: string }): Promise<Room> { return this.client.create('race', { ...o, v: PROTOCOL_VERSION }); }
   join(code: string, o: JoinInfo): Promise<Room> { return this.client.joinById(code, { ...o, v: PROTOCOL_VERSION }); }
-  quick(o: JoinInfo): Promise<Room> { return this.client.joinOrCreate('race', { ...o, private: false, v: PROTOCOL_VERSION }); }
+  /** Prefere uma sala que ainda não largou; sem nenhuma, abre outra. */
+  async quick(o: JoinInfo): Promise<Room> {
+    for (const r of (await this.list()).filter((x) => x.phase === 'grid' && !x.locked).sort((a, b) => b.clients - a.clients).slice(0, 3)) try { return await this.join(r.id, o); } catch { /* encheu ou largou agora: tenta a próxima */ }
+    return this.client.create('race', { ...o, private: false, v: PROTOCOL_VERSION });
+  }
 }
